@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>对阵结果</title>
+    <title>对阵结果 · Badminton Lab</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         :root {
@@ -469,10 +469,35 @@
             body { padding: 1rem .5rem; }
         }
     </style>
+    <link rel="stylesheet" href="css/site.css">
 </head>
-<body>
+<body class="legacy-app">
     <div class="toast-container" id="toast-container"></div>
-    <div id="root"></div>
+    <header class="site-header">
+        <a class="site-brand" href="index.html">
+            <span class="site-brand-mark" aria-hidden="true">
+                <svg width="22" height="24" viewBox="0 0 22 24" fill="none">
+                    <path d="M6 2.5 16 2l2.5 9.2L11 17 4.2 11.4 6 2.5Z" stroke="#172132" stroke-width="1.4"/>
+                    <path d="m7 4 8.8-.4M6.2 7.2l10.4-.5M5.4 10.3l11.3-.5" stroke="#407ee8" stroke-width="1.1"/>
+                    <path d="m11 16.8-.8 3.3M9 21h4" stroke="#172132" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <span class="site-brand-copy">
+                <strong>Badminton Lab</strong>
+                <small>赛程与签表工作室</small>
+            </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+            <a href="index.html">首页</a>
+            <a class="active" href="generate.html">生成对阵</a>
+            <a href="tournament.html">比赛分组</a>
+            <a href="history.html">历史记录</a>
+        </nav>
+    </header>
+    <main class="site-shell">
+        <div id="root"></div>
+    </main>
+    <footer class="site-footer">Badminton Lab · 对局比分与统计</footer>
 
     <script src="js/lz-string.min.js"></script>
     <script src="js/matching.js"></script>
@@ -551,6 +576,18 @@
             container.appendChild(toast);
             toast.addEventListener('click', () => { toast.classList.add('removing'); toast.addEventListener('animationend', () => toast.remove()); });
             setTimeout(() => { if (toast.parentElement) { toast.classList.add('removing'); toast.addEventListener('animationend', () => toast.remove()); } }, 3000);
+        }
+
+        function validateBadmintonScore(team1, team2) {
+            if (!Number.isInteger(team1) || !Number.isInteger(team2)) return '比分必须是整数';
+            if (team1 < 0 || team2 < 0) return '比分不能为负数';
+            if (team1 > 30 || team2 > 30) return '单局最高 30 分';
+            if (team1 === team2) return '比分不能相同';
+            const winner = Math.max(team1, team2);
+            const loser = Math.min(team1, team2);
+            if (winner < 21) return '胜方至少 21 分';
+            if (winner < 30 && winner - loser < 2) return '20 平后需领先 2 分';
+            return '';
         }
 
         // ── 工具：获取当前可分享的数据快照 ────────────────────────
@@ -872,9 +909,9 @@
                 : '— : —';
             const scoreControls = canEdit ? `
                     <div class="score-input">
-                        <input type="number" class="s1" min="0" value="0">
+                        <input type="number" class="s1" min="0" max="30" inputmode="numeric" placeholder="21">
                         <span class="sep">:</span>
-                        <input type="number" class="s2" min="0" value="0">
+                        <input type="number" class="s2" min="0" max="30" inputmode="numeric" placeholder="18">
                     </div>
                     <button class="btn-score edit-btn">比分</button>
                     <button class="btn-score save save-score-btn" style="display:none">保存</button>` : '';
@@ -918,8 +955,16 @@
                         card.querySelector('.s2').value = sc.team2 || 0;
                         card.querySelector('.s1').focus();
                     } else if (e.target.classList.contains('save-score-btn')) {
-                        const s1 = parseInt(card.querySelector('.s1').value, 10) || 0;
-                        const s2 = parseInt(card.querySelector('.s2').value, 10) || 0;
+                        const raw1 = card.querySelector('.s1').value.trim();
+                        const raw2 = card.querySelector('.s2').value.trim();
+                        const s1 = Number(raw1);
+                        const s2 = Number(raw2);
+                        const scoreError = validateBadmintonScore(s1, s2);
+                        if (scoreError) {
+                            showToast(scoreError, 'error');
+                            card.querySelector('.s1').focus();
+                            return;
+                        }
                         matches[idx].score = { team1: s1, team2: s2 };
                         card.querySelector('.score-display').textContent = `${s1} : ${s2}`;
                         card.querySelector('.score-display').style.display = '';

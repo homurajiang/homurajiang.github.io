@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/kv/:path*",
+      "destination": "https://github-kv-api.homurajiang.workers.dev/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/$1"
     }

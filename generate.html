@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>生成对阵 · 羽毛球对阵生成器</title>
+    <title>生成对阵 · Badminton Lab</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         :root {
@@ -430,18 +430,47 @@
             .settings-row { flex-direction: column; }
         }
     </style>
+    <link rel="stylesheet" href="css/site.css">
 </head>
-<body>
+<body class="legacy-app">
     <div class="toast-container" id="toast-container"></div>
 
-    <div class="container">
-        <div style="margin-bottom: 1rem;">
-            <a href="index.html" class="btn btn-secondary" style="font-size: .85rem;">← 返回首页</a>
-        </div>
-        <div class="header">
-            <h1>生成新对阵</h1>
-            <p>输入队员 · 选择模式 · 一键生成</p>
-        </div>
+    <header class="site-header">
+        <a class="site-brand" href="index.html">
+            <span class="site-brand-mark" aria-hidden="true">
+                <svg width="22" height="24" viewBox="0 0 22 24" fill="none">
+                    <path d="M6 2.5 16 2l2.5 9.2L11 17 4.2 11.4 6 2.5Z" stroke="#172132" stroke-width="1.4"/>
+                    <path d="m7 4 8.8-.4M6.2 7.2l10.4-.5M5.4 10.3l11.3-.5" stroke="#407ee8" stroke-width="1.1"/>
+                    <path d="m11 16.8-.8 3.3M9 21h4" stroke="#172132" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <span class="site-brand-copy">
+                <strong>Badminton Lab</strong>
+                <small>赛程与签表工作室</small>
+            </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+            <a href="index.html">首页</a>
+            <a class="active" href="generate.html">生成对阵</a>
+            <a href="tournament.html">比赛分组</a>
+            <a href="history.html">历史记录</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <section class="page-hero">
+            <div class="page-hero-copy">
+                <span class="page-eyebrow">Match Maker</span>
+                <h1>生成一副<span>打得起来</span>的对阵。</h1>
+                <p>录入队员、选择随机双打、混合双打或单打轮转。系统会均衡每人的出场次数，并尽量打散连续上场。</p>
+                <div class="page-hero-meta">
+                    <span>等场次</span>
+                    <span>少连场</span>
+                    <span>可分享</span>
+                </div>
+            </div>
+            <div class="page-hero-mark" aria-hidden="true"><strong>01</strong></div>
+        </section>
 
         <form id="main-form">
             <div class="card">
@@ -483,7 +512,9 @@
                 生成对阵
             </button>
         </form>
-    </div>
+    </main>
+
+    <footer class="site-footer">Badminton Lab · 自动均衡出场与连续出场优化</footer>
 
     <script src="js/matching.js"></script>
     <script>
@@ -538,7 +569,7 @@
             div.className = 'player-row';
             div.innerHTML = `
                 <span class="player-num">${id + 1}</span>
-                <input type="text" placeholder="输入队员姓名" value="${name}" required>
+                <input type="text" placeholder="输入队员姓名" value="${name}">
                 <div class="gender-toggle">
                     <input type="radio" id="g-m-${id}" name="pg-${id}" value="M" ${gender === 'M' ? 'checked' : ''}>
                     <label for="g-m-${id}">男</label>

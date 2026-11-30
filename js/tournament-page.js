@@ -15,6 +15,11 @@
       groupCount: 4,
       qualifiersPerGroup: 2,
       candidateCount: 500,
+      handicap: {
+        enabled: true,
+        pointsPerFemale: 4,
+        maxPoints: 8,
+      },
     };
 
     const elements = {
@@ -23,6 +28,10 @@
       groupCount: document.getElementById('group-count'),
       qualifierCount: document.getElementById('qualifier-count'),
       candidateCount: document.getElementById('candidate-count'),
+      handicapEnabled: document.getElementById('handicap-enabled'),
+      handicapPerFemale: document.getElementById('handicap-per-female'),
+      handicapMax: document.getElementById('handicap-max'),
+      handicapPreview: document.getElementById('handicap-preview'),
       formatButtons: Array.from(document.querySelectorAll('.format-option')),
       teamsTable: document.getElementById('teams-table'),
       configSummary: document.getElementById('config-summary'),
@@ -35,12 +44,16 @@
       regenerateBtn: document.getElementById('regenerate-btn'),
       clearBtn: document.getElementById('clear-btn'),
       saveBtn: document.getElementById('save-btn'),
+      exportImageBtn: document.getElementById('export-image-btn'),
       copyLinkBtn: document.getElementById('copy-link-btn'),
     };
 
     const state = {
       shareId: null,
-      config: { ...DEFAULT_CONFIG },
+      config: {
+        ...DEFAULT_CONFIG,
+        handicap: { ...DEFAULT_CONFIG.handicap },
+      },
       entries: createDefaultEntries(DEFAULT_CONFIG.entryCount, DEFAULT_CONFIG.format),
       rosterDrafts: { singles: null, doubles: null },
       groups: null,
@@ -272,6 +285,9 @@
         elements.groupCount,
         elements.qualifierCount,
         elements.candidateCount,
+        elements.handicapEnabled,
+        elements.handicapPerFemale,
+        elements.handicapMax,
         elements.generateBtn,
         elements.regenerateBtn,
         elements.clearBtn,
@@ -283,6 +299,7 @@
       });
       syncFormatControls();
       elements.saveBtn.disabled = !state.groups;
+      elements.exportImageBtn.disabled = !state.groups;
       elements.saveBtn.textContent = state.shareId && !state.canEditTournament
         ? '另存为云端并复制链接'
         : '保存到云端并复制链接';
@@ -300,6 +317,7 @@
       const groupCount = clampInt(elements.groupCount.value, state.config.groupCount, 2, MAX_GROUPS);
       const qualifiers = clampInt(elements.qualifierCount.value, state.config.qualifiersPerGroup, 1, 8);
       const totalQualifiers = groupCount * qualifiers;
+      const handicap = state.config.handicap || DEFAULT_CONFIG.handicap;
       if (elements.rosterCount) {
         elements.rosterCount.textContent = `${entryCount} 项`;
       }
@@ -313,8 +331,28 @@
         <span class="summary-chip"><b>${groupCount}</b>组</span>
         <span class="summary-chip">${groupSizesSummary(entryCount, groupCount)}</span>
         <span class="summary-chip"><b>${totalQualifiers}</b>个晋级签位</span>
+        <span class="summary-chip">${handicap.enabled ? `让分 ${handicap.pointsPerFemale} 分/人` : '不让分'}</span>
       `;
+      renderHandicapConfig();
       renderRules(entryCount, groupCount, qualifiers);
+    }
+
+    function renderHandicapConfig() {
+      const handicap = state.config.handicap || DEFAULT_CONFIG.handicap;
+      if (elements.handicapEnabled) elements.handicapEnabled.checked = handicap.enabled;
+      if (elements.handicapPerFemale) elements.handicapPerFemale.value = String(handicap.pointsPerFemale);
+      if (elements.handicapMax) elements.handicapMax.value = String(handicap.maxPoints);
+      if (elements.handicapPerFemale) {
+        elements.handicapPerFemale.disabled = !handicap.enabled || !state.canEditTournament;
+      }
+      if (elements.handicapMax) {
+        elements.handicapMax.disabled = !handicap.enabled || !state.canEditTournament;
+      }
+      if (elements.handicapPreview) {
+        elements.handicapPreview.textContent = handicap.enabled
+          ? `女选手人数每多 1 名，开局获得 ${handicap.pointsPerFemale} 分；单场最多 ${handicap.maxPoints} 分。`
+          : '当前关闭男女让分，所有对局均从 0:0 开始。';
+      }
     }
 
     function renderRules(entryCount, groupCount, qualifiers) {
@@ -343,23 +381,15 @@
             <p>小组赛与淘汰赛前几轮单局决胜，20 平后领先 2 分，30 分封顶；决赛和季军赛采用三局两胜。</p>
           </div>
         </div>
-        ${format === 'doubles' ? `
-          <div class="rule-card">
-            <span class="rule-index">04</span>
-            <div>
-              <h3>双打女生让分</h3>
-              <p>双方女生人数不同时，每多 1 名女生获得 4 分开局让分；人数相同则不让分。</p>
-            </div>
+        <div class="rule-card">
+          <span class="rule-index">04</span>
+          <div>
+            <h3>${state.config.handicap.enabled ? '男女让分' : '男女让分已关闭'}</h3>
+            <p>${state.config.handicap.enabled
+              ? `女选手人数每多 1 名，开局获得 ${state.config.handicap.pointsPerFemale} 分，单场最多 ${state.config.handicap.maxPoints} 分；人数相同不让分。`
+              : '当前所有对局均从 0:0 开始，不按男女选手人数调整开局比分。'}</p>
           </div>
-        ` : `
-          <div class="rule-card">
-            <span class="rule-index">04</span>
-            <div>
-              <h3>单打模式</h3>
-              <p>每位选手独立参赛，不启用双打性别让分。切换模式时会分别保留单打和双打名单草稿。</p>
-            </div>
-          </div>
-        `}
+        </div>
       `;
     }
 
@@ -420,6 +450,17 @@
       persistDraft();
     }
 
+    function applyHandicapConfig() {
+      state.config.handicap = {
+        enabled: !!elements.handicapEnabled.checked,
+        pointsPerFemale: clampInt(elements.handicapPerFemale.value, 4, 0, 10),
+        maxPoints: clampInt(elements.handicapMax.value, 8, 0, 20),
+      };
+      updateConfigSummary();
+      if (state.groups) renderResult();
+      persistDraft();
+    }
+
     function validateConfiguration(teams) {
       const errors = [];
       const groupCount = clampInt(elements.groupCount.value, state.config.groupCount, 2, MAX_GROUPS);
@@ -429,17 +470,25 @@
       if (minGroupSize < 2) errors.push(`${teams.length} 个参赛项无法分为 ${groupCount} 组，每组至少需要 2 项`);
       if (qualifierCount > minGroupSize) errors.push(`每组晋级数不能超过最小组人数（当前为 ${minGroupSize}）`);
       if (groupCount * qualifierCount > 32) errors.push('淘汰赛晋级总数不能超过 32');
+      const handicap = {
+        enabled: !!elements.handicapEnabled.checked,
+        pointsPerFemale: clampInt(elements.handicapPerFemale.value, 4, 0, 10),
+        maxPoints: clampInt(elements.handicapMax.value, 8, 0, 20),
+      };
       state.config = {
         ...state.config,
         entryCount: teams.length,
         groupCount,
         qualifiersPerGroup: qualifierCount,
         candidateCount,
+        handicap,
       };
       elements.entryCount.value = String(teams.length);
       elements.groupCount.value = String(groupCount);
       elements.qualifierCount.value = String(qualifierCount);
       elements.candidateCount.value = String(candidateCount);
+      elements.handicapPerFemale.value = String(handicap.pointsPerFemale);
+      elements.handicapMax.value = String(handicap.maxPoints);
       return errors;
     }
 
@@ -515,11 +564,14 @@
 
     function handicapText(team1, team2) {
       if (!team1 || !team2) return '';
-      if (state.config.format === 'singles') return '单打 · 单局 21 分';
+      const handicap = state.config.handicap || DEFAULT_CONFIG.handicap;
+      if (!handicap.enabled) return '男女让分已关闭';
       const diff = (team1.femaleCount || 0) - (team2.femaleCount || 0);
-      if (diff === 0) return '双方女生人数相同 · 不让分';
-      if (diff > 0) return `${shortTeamName(team1)} 开局 +${diff * 4}`;
-      return `${shortTeamName(team2)} 开局 +${Math.abs(diff) * 4}`;
+      if (diff === 0) return '双方女选手人数相同 · 不让分';
+      const points = Math.min(Math.abs(diff) * handicap.pointsPerFemale, handicap.maxPoints);
+      if (points <= 0) return '当前让分规则为 0 分';
+      if (diff > 0) return `${shortTeamName(team1)} 开局 +${points}（女选手多 ${diff} 人）`;
+      return `${shortTeamName(team2)} 开局 +${points}（女选手多 ${Math.abs(diff)} 人）`;
     }
 
     function renderGroupOverview(groupName, entries, groupIndex) {
@@ -843,6 +895,7 @@
           </div>
         `;
         elements.saveBtn.disabled = true;
+        elements.exportImageBtn.disabled = true;
         return;
       }
 
@@ -860,6 +913,7 @@
             <div class="sheet-rule-chips">
               <span>单局 21 分</span>
               <span>决赛三局两胜</span>
+              <span>${state.config.handicap.enabled ? `让分 ${state.config.handicap.pointsPerFemale} 分/人` : '不让分'}</span>
               <span>${escapeHtml(generatedAt)}</span>
             </div>
           </header>
@@ -907,6 +961,7 @@
         </div>
       `;
       elements.saveBtn.disabled = !state.canEditTournament && !state.groups;
+      elements.exportImageBtn.disabled = false;
       window.requestAnimationFrame(drawBracketConnectors);
     }
 
@@ -981,12 +1036,18 @@
     function applyPayload(payload) {
       const normalized = Core.ensureTournamentState(payload);
       const entries = normalizeEntriesFromPayload(normalized);
+      const rawHandicap = (normalized.config && normalized.config.handicap) || {};
       state.config = {
         format: normalized.config.format,
         entryCount: entries.length,
         groupCount: clampInt(normalized.config.groupCount, 4, 2, MAX_GROUPS),
         qualifiersPerGroup: clampInt(normalized.config.qualifiersPerGroup, 2, 1, 8),
         candidateCount: clampInt(normalized.config.candidateCount, 500, 50, 2000),
+        handicap: {
+          enabled: rawHandicap.enabled ?? (normalized.config.format === 'doubles'),
+          pointsPerFemale: clampInt(rawHandicap.pointsPerFemale, 4, 0, 10),
+          maxPoints: clampInt(rawHandicap.maxPoints, 8, 0, 20),
+        },
       };
       state.entries = entries;
       state.groups = normalized.groups || null;
@@ -1013,6 +1074,9 @@
       elements.groupCount.value = String(state.config.groupCount);
       elements.qualifierCount.value = String(state.config.qualifiersPerGroup);
       elements.candidateCount.value = String(state.config.candidateCount);
+      elements.handicapEnabled.checked = state.config.handicap.enabled;
+      elements.handicapPerFemale.value = String(state.config.handicap.pointsPerFemale);
+      elements.handicapMax.value = String(state.config.handicap.maxPoints);
       renderEntryInputs(entries);
       syncFormatControls();
       updateConfigSummary();
@@ -1162,6 +1226,112 @@
       return Share.buildShareURL({ id: state.shareId, data: currentPayload() });
     }
 
+    async function saveBracketImage() {
+      const sheet = elements.resultPanel.querySelector('.sign-sheet');
+      if (!sheet || !state.groups) {
+        showToast('请先生成分组与签表', 'error');
+        return;
+      }
+      if (typeof window.html2canvas !== 'function') {
+        showToast('签位图组件加载失败，请刷新页面重试', 'error');
+        return;
+      }
+
+      const originalText = elements.exportImageBtn.textContent;
+      elements.exportImageBtn.disabled = true;
+      elements.exportImageBtn.textContent = '生成图片中...';
+      const clone = sheet.cloneNode(true);
+      const host = document.createElement('div');
+      host.className = 'bracket-export-host';
+      clone.classList.add('is-exporting');
+      clone.querySelector('.sheet-operations')?.remove();
+      clone.querySelectorAll('.bracket-score-editor').forEach(editor => {
+        const values = Array.from(editor.querySelectorAll('input')).map(input => input.value || '—');
+        editor.textContent = `${values[0] || '—'} : ${values[1] || '—'}`;
+        editor.style.position = 'static';
+        editor.style.transform = 'none';
+        editor.style.justifyContent = 'flex-end';
+        editor.style.marginTop = '6px';
+        editor.style.fontSize = '13px';
+        editor.style.fontWeight = '800';
+      });
+      clone.querySelectorAll('.series-editor').forEach(editor => {
+        editor.querySelectorAll('.game-row').forEach(row => row.remove());
+      });
+
+      const body = clone.querySelector('.sheet-body');
+      const groupPanel = clone.querySelector('.group-stage-panel');
+      const knockoutPanel = clone.querySelector('.knockout-stage-panel');
+      const groupList = clone.querySelector('.group-overview-list');
+      const bracketCanvas = clone.querySelector('.bracket-canvas');
+      if (body) {
+        body.style.display = 'grid';
+        body.style.gridTemplateColumns = '340px minmax(0, 1fr)';
+        body.style.gap = '28px';
+      }
+      if (groupPanel) groupPanel.style.minWidth = '0';
+      if (knockoutPanel) {
+        knockoutPanel.style.display = 'block';
+        knockoutPanel.style.paddingTop = '0';
+        knockoutPanel.style.paddingLeft = '24px';
+        knockoutPanel.style.borderTop = '0';
+        knockoutPanel.style.borderLeft = '1px dashed rgba(126, 142, 137, .3)';
+      }
+      if (groupList) groupList.style.display = 'flex';
+      if (bracketCanvas) {
+        bracketCanvas.style.overflow = 'visible';
+        bracketCanvas.style.paddingBottom = '0';
+      }
+
+      clone.style.position = 'fixed';
+      clone.style.top = '0';
+      clone.style.left = '-20000px';
+      clone.style.width = '1800px';
+      clone.style.maxWidth = 'none';
+      clone.style.borderRadius = '0';
+      const footer = document.createElement('div');
+      footer.textContent = 'Badminton Lab · 比赛签表';
+      footer.style.padding = '18px 28px 24px';
+      footer.style.borderTop = '1px solid #dfe4e2';
+      footer.style.color = '#74808d';
+      footer.style.fontSize = '13px';
+      footer.style.letterSpacing = '.08em';
+      clone.appendChild(footer);
+      host.appendChild(clone);
+      document.body.appendChild(host);
+
+      try {
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+        const canvas = await window.html2canvas(clone, {
+          backgroundColor: '#f4f8f5',
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          windowWidth: 1800,
+        });
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('图片生成失败');
+        const title = (elements.name.value.trim() || '羽毛球比赛签表')
+          .replace(/[\\/:*?"<>|]/g, '-')
+          .replace(/\s+/g, ' ');
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${title}-签位图.png`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('签位图已保存为 PNG', 'success');
+      } catch (error) {
+        console.error(error);
+        showToast(`签位图保存失败：${error.message || error}`, 'error');
+      } finally {
+        host.remove();
+        elements.exportImageBtn.disabled = !state.groups;
+        elements.exportImageBtn.textContent = originalText;
+      }
+    }
+
     async function copyText(text) {
       try {
         await navigator.clipboard.writeText(text);
@@ -1308,6 +1478,9 @@
       elements.candidateCount.value = String(state.config.candidateCount);
       persistDraft();
     });
+    elements.handicapEnabled.addEventListener('change', applyHandicapConfig);
+    elements.handicapPerFemale.addEventListener('change', applyHandicapConfig);
+    elements.handicapMax.addEventListener('change', applyHandicapConfig);
     [elements.entryCount, elements.groupCount, elements.qualifierCount].forEach(input => {
       input.addEventListener('input', updateConfigSummary);
     });
@@ -1377,6 +1550,7 @@
     });
 
     elements.saveBtn.addEventListener('click', saveToCloud);
+    elements.exportImageBtn.addEventListener('click', saveBracketImage);
     elements.copyLinkBtn.addEventListener('click', async () => {
       await copyText(buildCurrentUrl());
       showToast('当前链接已复制', 'success');

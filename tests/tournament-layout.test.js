@@ -22,6 +22,9 @@ test('exposes configurable singles and doubles controls', () => {
   assert.match(html, /id="entry-count"[^>]*min="4"[^>]*max="32"/s);
   assert.match(html, /id="group-count"[^>]*min="2"[^>]*max="8"/s);
   assert.match(html, /id="qualifier-count"[^>]*min="1"[^>]*max="8"/s);
+  assert.match(html, /id="handicap-enabled"/);
+  assert.match(html, /id="handicap-per-female"[^>]*min="0"[^>]*max="10"/s);
+  assert.match(html, /id="handicap-max"[^>]*min="0"[^>]*max="20"/s);
 });
 
 test('uses a responsive two-column sign sheet for groups and knockout rounds', () => {
@@ -45,10 +48,12 @@ test('keeps score and standings controls responsive inside the sheet', () => {
 });
 
 test('loads tournament behavior from a dedicated page module', () => {
-  assert.match(html, /<script src="js\/tournament-core\.js"><\/script>\s*<script src="js\/tournament-page\.js"><\/script>/s);
+  assert.match(html, /<script src="js\/tournament-core\.js"><\/script>\s*<script src="js\/html2canvas\.min\.js"><\/script>\s*<script src="js\/tournament-page\.js"><\/script>/s);
   assert.match(pageScript, /generateBalancedGroups/);
   assert.match(pageScript, /createProvisionalRankingLocks/);
   assert.match(pageScript, /createKnockout/);
   assert.match(pageScript, /drawBracketConnectors/);
+  assert.match(pageScript, /saveBracketImage/);
+  assert.match(html, /js\/html2canvas\.min\.js/);
   assert.match(html, /\.bracket-status-banner/);
 });

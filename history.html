@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>比赛历史 · 羽毛球对阵生成器</title>
+    <title>历史记录 · Badminton Lab</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         :root {
@@ -287,19 +287,42 @@
             .record-actions { justify-content: flex-end; }
         }
     </style>
+    <link rel="stylesheet" href="css/site.css">
 </head>
-<body>
+<body class="legacy-app">
     <div class="toast-container" id="toast-container"></div>
 
-    <div class="container">
-        <div class="top-bar">
-            <a href="index.html" class="btn btn-secondary">← 返回首页</a>
-        </div>
+    <header class="site-header">
+        <a class="site-brand" href="index.html">
+            <span class="site-brand-mark" aria-hidden="true">
+                <svg width="22" height="24" viewBox="0 0 22 24" fill="none">
+                    <path d="M6 2.5 16 2l2.5 9.2L11 17 4.2 11.4 6 2.5Z" stroke="#172132" stroke-width="1.4"/>
+                    <path d="m7 4 8.8-.4M6.2 7.2l10.4-.5M5.4 10.3l11.3-.5" stroke="#407ee8" stroke-width="1.1"/>
+                    <path d="m11 16.8-.8 3.3M9 21h4" stroke="#172132" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <span class="site-brand-copy">
+                <strong>Badminton Lab</strong>
+                <small>赛程与签表工作室</small>
+            </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+            <a href="index.html">首页</a>
+            <a href="generate.html">生成对阵</a>
+            <a href="tournament.html">比赛分组</a>
+            <a class="active" href="history.html">历史记录</a>
+        </nav>
+    </header>
 
-        <div class="header">
-            <h1>历史记录</h1>
-            <p id="subtitle">正在加载…</p>
-        </div>
+    <main class="container">
+        <section class="page-hero">
+            <div class="page-hero-copy">
+                <span class="page-eyebrow">Match Archive</span>
+                <h1>历史记录</h1>
+                <p id="subtitle">正在加载…</p>
+            </div>
+            <div class="page-hero-mark" aria-hidden="true"><strong>↺</strong></div>
+        </section>
 
         <div class="tabs">
             <button class="tab-btn active" data-type="match">对局历史</button>
@@ -316,7 +339,9 @@
                 <div style="margin-top: 1rem;">正在从云端加载比赛记录…</div>
             </div>
         </div>
-    </div>
+    </main>
+
+    <footer class="site-footer">Badminton Lab · 对局与比赛分组历史</footer>
 
     <script src="js/lz-string.min.js"></script>
     <script src="js/share.js"></script>
@@ -565,12 +590,8 @@
             showToast(isOwner ? '记录已删除' : '已从列表移除', 'success');
         }
 
-        async function handleShare(id) {
-            const rec = allRecords.find(x => x.id === id);
-            if (!rec || !rec.data) {
-                showToast('无法生成分享链接：记录不可用', 'error');
-                return;
-            }
+        function buildRecordShareUrl(rec) {
+            if (!rec || !rec.data) return null;
             const targetPage = activeType === 'tournament' ? 'tournament.html' : 'result.html';
             const snapshot = activeType === 'tournament'
                 ? {
@@ -596,7 +617,19 @@
                     params: rec.data.params || null,
                     name: rec.data.name || '',
                 };
-            const url = location.origin + location.pathname.replace(/history\.html$/, targetPage) + '#id=' + encodeURIComponent(id) + '&d=' + Share.compressData(snapshot);
+            return location.origin
+                + location.pathname.replace(/history\.html$/, targetPage)
+                + '#id=' + encodeURIComponent(rec.id)
+                + '&d=' + Share.compressData(snapshot);
+        }
+
+        async function handleShare(id) {
+            const rec = allRecords.find(x => x.id === id);
+            const url = buildRecordShareUrl(rec);
+            if (!url) {
+                showToast('无法生成分享链接：记录不可用', 'error');
+                return;
+            }
             try {
                 await navigator.clipboard.writeText(url);
                 showToast('分享链接已复制到剪贴板', 'success');
@@ -689,9 +722,9 @@
             }
             const card = e.target.closest('.record-card');
             if (card && !card.classList.contains('stale')) {
-                const id = card.dataset.id;
-                const targetPage = activeType === 'tournament' ? 'tournament.html' : 'result.html';
-                location.href = `${targetPage}#id=${encodeURIComponent(id)}`;
+                const rec = allRecords.find(item => item.id === card.dataset.id);
+                const url = buildRecordShareUrl(rec);
+                if (url) location.href = url;
             }
         });
 

@@ -526,6 +526,63 @@
             gap: 12px;
         }
 
+        .handicap-config {
+            display: grid;
+            grid-template-columns: minmax(190px, 1fr) repeat(2, minmax(150px, .58fr)) minmax(260px, 1.25fr);
+            align-items: end;
+            gap: 12px;
+            margin-top: 16px;
+            padding: 15px;
+            border: 1px solid #dfe7e2;
+            border-radius: var(--radius-lg);
+            background: linear-gradient(120deg, rgba(232, 243, 239, .82), rgba(255, 255, 255, .72));
+        }
+
+        .handicap-toggle {
+            display: flex;
+            min-height: 44px;
+            align-items: center;
+            gap: 10px;
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .handicap-toggle input {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--green);
+        }
+
+        .handicap-number {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 54px auto;
+            align-items: center;
+            gap: 7px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 650;
+        }
+
+        .handicap-number input {
+            width: 54px;
+            height: 38px;
+            padding: 0 6px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            text-align: center;
+            font-family: var(--font-numeric);
+            font-size: 15px;
+            font-weight: 800;
+        }
+
+        .handicap-preview {
+            margin: 0;
+            color: var(--ink-soft);
+            font-size: 12px;
+            line-height: 1.65;
+        }
+
         .field {
             display: flex;
             flex-direction: column;
@@ -1069,6 +1126,7 @@
         .group-ticket {
             --group-accent: var(--blue);
             --group-surface: var(--blue-soft);
+            --group-border: #d5e2fa;
             padding: 11px 12px 10px;
             border: 1px solid rgba(255, 255, 255, .92);
             border-radius: 14px;
@@ -1086,16 +1144,19 @@
         .group-tone-1 {
             --group-accent: #27987f;
             --group-surface: #e7f6f0;
+            --group-border: #cfe9df;
         }
 
         .group-tone-2 {
             --group-accent: #d29423;
             --group-surface: #fff5dd;
+            --group-border: #f0dfb6;
         }
 
         .group-tone-3 {
             --group-accent: #d86184;
             --group-surface: #fff0f4;
+            --group-border: #f2d4de;
         }
 
         .group-ticket-head {
@@ -1160,7 +1221,7 @@
         }
 
         .group-member-list li.is-qualifying {
-            border-color: color-mix(in srgb, var(--group-accent) 24%, white);
+            border-color: var(--group-border);
             background: var(--group-surface);
         }
 
@@ -1216,6 +1277,33 @@
             overflow-y: hidden;
             padding-bottom: 6px;
             scrollbar-color: rgba(23, 33, 50, .22) transparent;
+        }
+
+        .bracket-export-host {
+            position: fixed;
+            top: 0;
+            left: -20000px;
+            z-index: -1;
+            width: 1800px;
+            pointer-events: none;
+        }
+
+        .bracket-export-host *,
+        .bracket-export-host *::before,
+        .bracket-export-host *::after {
+            animation: none !important;
+            transition: none !important;
+        }
+
+        .is-exporting {
+            width: 1800px !important;
+            max-width: none !important;
+            border-radius: 0 !important;
+        }
+
+        .is-exporting .group-detail,
+        .is-exporting .sheet-operations {
+            display: none !important;
         }
 
         .bracket-status-banner {
@@ -1981,9 +2069,85 @@
             margin: 0 auto;
             padding: 0 0 30px;
             color: var(--muted);
-            font-size: 10px;
+            font-size: 12px;
             line-height: 1.7;
             text-align: center;
+        }
+
+        /* Readability floor: keep dense sports-sheet data legible at browser zoom levels. */
+        .brand-copy small,
+        .hero-kicker,
+        .sheet-kicker,
+        .modal-kicker,
+        .field > span,
+        .compact-field > span,
+        .sheet-rule-chips span,
+        .stage-badge,
+        .group-ticket-foot,
+        .round-number,
+        .bracket-match > header,
+        .third-place-divider,
+        .detail-progress,
+        .lock-note,
+        .modal-kicker {
+            font-size: 11px;
+        }
+
+        .hero-meta span,
+        .summary-chip,
+        .entry-caption,
+        .entry-total,
+        .gender-picker label,
+        .sheet-stage-head p,
+        .group-ticket-head p,
+        .qualify-tag,
+        .member-seed,
+        .member-level,
+        .bracket-round-head small,
+        .bracket-seed,
+        .series-editor summary,
+        .game-row span,
+        .game-row i,
+        .bye-note,
+        .score-error,
+        .bracket-status-banner p,
+        .bracket-placeholder p,
+        .podium-strip span,
+        .operations-head p,
+        .detail-summary-copy small,
+        .schedule-teams small,
+        .standings-table th span {
+            font-size: 12px;
+        }
+
+        .field input,
+        .compact-field input,
+        .handicap-number input,
+        .schedule-teams strong,
+        .score-editor input,
+        .bracket-score-editor input,
+        .group-member-list li,
+        .bracket-team-name {
+            font-size: 13px;
+        }
+
+        .group-ticket-head h3,
+        .bracket-round-head strong,
+        .detail-summary-copy strong,
+        .rule-card h3 {
+            font-size: 14px;
+        }
+
+        .rule-card p,
+        .handicap-preview,
+        .bracket-placeholder p {
+            font-size: 13px;
+        }
+
+        .standings-table,
+        .group-detail-actions .btn,
+        .podium-strip strong {
+            font-size: 12px;
         }
 
         @media (max-width: 1120px) {
@@ -2030,6 +2194,14 @@
             }
 
             .config-grid .field:first-child {
+                grid-column: 1 / -1;
+            }
+
+            .handicap-config {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .handicap-preview {
                 grid-column: 1 / -1;
             }
 
@@ -2087,7 +2259,13 @@
             }
 
             .hero h1 {
-                font-size: clamp(36px, 12vw, 54px);
+                font-size: clamp(30px, 8.7vw, 38px);
+                line-height: 1.08;
+                letter-spacing: -.045em;
+            }
+
+            .hero h1 span {
+                white-space: nowrap;
             }
 
             .hero-copy > p {
@@ -2156,6 +2334,14 @@
                 grid-column: auto;
             }
 
+            .handicap-config {
+                grid-template-columns: 1fr;
+            }
+
+            .handicap-preview {
+                grid-column: auto;
+            }
+
             .player-editor {
                 grid-template-columns: minmax(0, 1fr) 72px;
             }
@@ -2216,6 +2402,7 @@
         </a>
         <div class="nav-actions">
             <button class="btn btn-quiet" id="copy-link-btn" type="button" hidden>复制当前链接</button>
+            <button class="btn btn-quiet" id="export-image-btn" type="button" disabled>保存签位图</button>
             <button class="btn btn-success" id="save-btn" type="button" disabled>保存到云端并复制链接</button>
         </div>
     </header>
@@ -2283,6 +2470,24 @@
                     <input id="candidate-count" type="number" min="50" max="2000" step="50" value="500">
                 </label>
             </div>
+
+            <div class="handicap-config">
+                <label class="handicap-toggle" for="handicap-enabled">
+                    <input id="handicap-enabled" type="checkbox" checked>
+                    <span>启用男女让分规则</span>
+                </label>
+                <label class="handicap-number" for="handicap-per-female">
+                    <span>每差 1 名女选手</span>
+                    <input id="handicap-per-female" type="number" min="0" max="10" step="1" value="4">
+                    <span>分</span>
+                </label>
+                <label class="handicap-number" for="handicap-max">
+                    <span>单场最多让分</span>
+                    <input id="handicap-max" type="number" min="0" max="20" step="1" value="8">
+                    <span>分</span>
+                </label>
+                <p class="handicap-preview" id="handicap-preview"></p>
+            </div>
         </section>
 
         <div class="workspace-grid">
@@ -2334,6 +2539,7 @@
     <script src="js/lz-string.min.js"></script>
     <script src="js/share.js"></script>
     <script src="js/tournament-core.js"></script>
+    <script src="js/html2canvas.min.js"></script>
     <script src="js/tournament-page.js"></script>
 </body>
 </html>

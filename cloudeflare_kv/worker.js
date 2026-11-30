@@ -3,6 +3,7 @@ export default {
     // 允许的来源（浏览器 CORS 校验用）
     const ALLOWED_ORIGINS = new Set([
       "https://homurajiang.github.io",
+      "https://homurajiang-github-io.vercel.app",
       "http://localhost",
       "http://localhost:8080",
       "http://localhost:5500",

@@ -1,11 +1,13 @@
 import random
 from collections import defaultdict
 from itertools import combinations
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 import os
 import json
 import uuid
+import urllib.error
+import urllib.request
 import redis
 from datetime import datetime
 
@@ -13,6 +15,15 @@ from datetime import datetime
 app = Flask(__name__)
 # 显式配置 CORS，以更好地处理跨域预检请求
 CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+KV_WORKER_URL = os.environ.get(
+    'BADMINTON_KV_WORKER_URL',
+    'https://github-kv-api.homurajiang.workers.dev',
+).rstrip('/')
+KV_API_KEY = os.environ.get(
+    'BADMINTON_KV_API_KEY',
+    '42da0738-6e16-4024-8f92-ce920c047b59',
+)
 
 # --- Redis 连接 ---
 db = None
@@ -263,6 +274,48 @@ def generate_mixed_doubles(players, k):
     return matches
 
 # --- API Endpoints ---
+@app.route('/api/kv/<path:storage_key>', methods=['GET', 'PUT', 'DELETE'])
+def kv_proxy(storage_key):
+    """Same-origin proxy for Vercel deployments; Cloudflare remains the store."""
+    if not (
+        storage_key.startswith('bad_match/')
+        or storage_key.startswith('badminton_tournament/')
+        or storage_key == 'test-data'
+    ):
+        return jsonify({'error': 'Invalid key format'}), 400
+
+    body = request.get_data() if request.method == 'PUT' else None
+    if body is not None and len(body) > 100 * 1024:
+        return jsonify({'error': 'Payload too large'}), 413
+
+    upstream = urllib.request.Request(
+        f'{KV_WORKER_URL}/{storage_key}',
+        data=body,
+        method=request.method,
+        headers={
+            'x-api-key': KV_API_KEY,
+            'Content-Type': 'text/plain;charset=UTF-8',
+            'User-Agent': 'BadmintonLabVercelProxy/1.0',
+        },
+    )
+    try:
+        with urllib.request.urlopen(upstream, timeout=15) as response:
+            return Response(
+                response.read(),
+                status=response.status,
+                content_type=response.headers.get('Content-Type', 'application/json'),
+            )
+    except urllib.error.HTTPError as error:
+        return Response(
+            error.read(),
+            status=error.code,
+            content_type=error.headers.get('Content-Type', 'application/json'),
+        )
+    except Exception as error:
+        app.logger.exception('KV proxy failed')
+        return jsonify({'error': 'KV proxy unavailable', 'detail': str(error)}), 502
+
+
 @app.route('/api/get_k_options', methods=['POST'])
 def get_k_options_route():
     data = request.get_json()

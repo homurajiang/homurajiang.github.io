@@ -9,7 +9,11 @@
   'use strict';
 
   // ── 配置 ───────────────────────────────────────────────────────────
-  const KV_ENDPOINT = 'https://github-kv-api.homurajiang.workers.dev';
+  const KV_ENDPOINT = (() => {
+    const hostname = location.hostname || '';
+    if (hostname.endsWith('.vercel.app')) return `${location.origin}/api/kv`;
+    return 'https://github-kv-api.homurajiang.workers.dev';
+  })();
   const API_KEY = '42da0738-6e16-4024-8f92-ce920c047b59';
   const KEY_PREFIX = 'bad_match/';
   const TOURNAMENT_KEY_PREFIX = 'badminton_tournament/';

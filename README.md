@@ -12,6 +12,8 @@
 - **单双打比赛分组**：支持单打/双打模式切换，两套名单会分别保留；可配置 4–32 个参赛项、2–8 个小组和每组晋级席位。
 - **灵活小组赛与淘汰赛**：按等级自动均衡分到 A/B/C/D… 组，生成组内单循环；点击生成后立即预排 4/8/16/32 强完整签位，小组排名确认后自动填入真实选手，非 2 的幂人数会自动安排轮空。
 - **签表式比赛视图**：小组总览、淘汰赛对阵、比分录入、排名与冠亚季军集中在一张响应式签表中。
+- **男女让分配置**：可开关性别让分，设置每差 1 名女选手的让分和单场封顶，并在每场比赛旁实时提示。
+- **签位图导出**：一键把完整小组签位与淘汰赛路径导出为高分辨率 PNG。
 - **云同步分享**：点一下"开启云同步并分享"就把比赛存到云端并拿到分享链接；之后的改动自动同步。
 - **历史记录**：首页"查看历史记录"集中管理开启过云同步或访问过的对局与比赛分组。
 - **响应式设计**：适配手机和桌面端。
@@ -36,12 +38,17 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 ├── history.html            # 对局/分组历史列表（从 KV 拉取）
 ├── tournament.html         # 单双打分组签表（配置、赛制规则与 KV 分享）
 ├── result.html             # 对阵结果页（含分享、云同步、访客视图）
+├── css/
+│   └── site.css            # 首页、生成、结果、历史页共享视觉系统
 ├── js/
 │   ├── matching.js         # 匹配算法 + 连续出场约束重排
 │   ├── lz-string.min.js    # URL 压缩（分享快照用）
+│   ├── html2canvas.min.js  # 签位图 PNG 导出
 │   ├── share.js            # 分享/云同步模块
 │   ├── tournament-core.js  # 动态分组、排名、淘汰赛核心模型
 │   └── tournament-page.js  # 签表页面状态与交互
+├── api/
+│   └── index.py            # Vercel API 与同源 KV 代理
 ├── tests/
 │   ├── tournament-core.test.js
 │   └── tournament-layout.test.js
@@ -69,6 +76,7 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 - `groups`、`groupMatches` 和 `rankingLocks` 使用动态组名 `A/B/C/D...`，不再写死 A/B 两组。
 - 淘汰赛会按晋级总人数生成对应轮次；4 组 × 每组前 2 名对应 8 强签表。
 - 旧版 `rulesVersion < 3` 的分享数据仍可加载，旧的 A/B 两组、前四晋级赛制会自动推断并迁移。
+- `config.handicap` 保存让分开关、每名女选手分差和单场封顶。
 
 ## 连续出场约束算法
 
@@ -104,6 +112,7 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 - 分组记录：`GET / PUT / DELETE /badminton_tournament/<id>`
 - 分组记录会保存单双打配置、小组赛比分、确认后的排名、淘汰赛比分与晋级结果；旧分组链接会在打开时自动补齐新的赛程字段。
 - 鉴权：`x-api-key` header
+- Vercel 生产域名通过同源 `/api/kv/*` 代理访问 Worker，避免浏览器跨域拦截；GitHub Pages 继续直连 Worker。
 - Key 白名单：仅 `bad_match/[a-z0-9]{6,32}`、`badminton_tournament/[a-z0-9]{6,32}` 格式
 - 请求体上限：100 KB
 - 部署：进入 `cloudeflare_kv/` 后 `wrangler deploy`（需先在 Cloudflare 控制台：绑定 KV namespace 为 `STORAGE`，设置 `API_KEY` secret）
@@ -112,6 +121,14 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 
 Cloudflare KV 免费档：读 100k/天，写 1k/天，存储 1GB。
 debounce 设为 2.5s，正常使用一场比赛写入量通常在 10~30 次左右。
+
+## 测试
+
+```bash
+node tests/tournament-core.test.js
+node tests/tournament-layout.test.js
+node tests/site-pages.test.js
+```
 
 ## 部署
 
