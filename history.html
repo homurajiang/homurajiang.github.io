@@ -394,6 +394,29 @@
             return '';
         }
 
+        function tournamentInfo(data) {
+            const teams = Array.isArray(data.teams) ? data.teams : [];
+            const groups = data.groups || {};
+            const groupNames = Object.keys(groups);
+            const firstPlayers = teams[0] && Array.isArray(teams[0].players) ? teams[0].players.length : 2;
+            const format = (data.config && data.config.format) || data.format || (firstPlayers === 1 ? 'singles' : 'doubles');
+            const entryCount = Number(data.config && data.config.entryCount) || teams.length || 0;
+            const groupCount = Number(data.config && data.config.groupCount) || groupNames.length || 0;
+            const lockCounts = Object.values(data.rankingLocks || {})
+                .map(lock => ((lock && lock.seeds) || []).length)
+                .filter(Boolean);
+            const qualifiersPerGroup = Number(data.config && data.config.qualifiersPerGroup)
+                || (lockCounts.length ? Math.max(...lockCounts) : 0);
+            return {
+                format,
+                unit: format === 'singles' ? '人' : '队',
+                entryCount,
+                groupCount,
+                qualifiersPerGroup,
+                knockoutSize: groupCount * qualifiersPerGroup,
+            };
+        }
+
         function renderList(records) {
             if (records.length === 0) {
                 content.innerHTML = `<div class="empty-state"><div class="desc">没有匹配的记录</div></div>`;
@@ -421,18 +444,19 @@
                 }
                 const title = d.name || `未命名比赛`;
                 const time = formatDateTime(d.updatedAt);
-                const numPlayers = activeType === 'tournament'
-                    ? ((d.teams || []).length * 2)
-                    : (d.players || []).length;
+                const numPlayers = (d.players || []).length;
                 const numMatches = (d.matches || []).length;
                 const mode = (d.params && d.params.mode) || 'random_doubles';
-                const metrics = d.metrics || {};
-                const typeTag = activeType === 'tournament' ? '比赛分组' : modeLabel(mode);
+                const tournament = activeType === 'tournament' ? tournamentInfo(d) : null;
+                const typeTag = activeType === 'tournament'
+                    ? `${tournament.format === 'singles' ? '单打' : '双打'}分组`
+                    : modeLabel(mode);
                 const metaHtml = activeType === 'tournament'
                     ? `
                             <span>${time}</span>
-                            <span>${(d.teams || []).length} 支队伍</span>
-                            <span>A ${metrics.totalA || '—'} / B ${metrics.totalB || '—'}</span>
+                            <span>${tournament.entryCount} ${tournament.unit}</span>
+                            <span>${tournament.groupCount} 组${tournament.qualifiersPerGroup ? ` · 每组前 ${tournament.qualifiersPerGroup}` : ''}</span>
+                            <span>${tournament.knockoutSize ? `${tournament.knockoutSize} 强淘汰赛` : '小组循环'}</span>
                         `
                     : `
                             <span>${time}</span>
@@ -470,9 +494,18 @@
             const filtered = allRecords.filter(r => {
                 const d = r.data;
                 if (!d) return r.id.toLowerCase().includes(q);
-                const extra = activeType === 'tournament'
-                    ? ['比赛分组', `A ${((d.metrics || {}).totalA) || ''}`, `B ${((d.metrics || {}).totalB) || ''}`].join(' ')
-                    : modeLabel((d.params || {}).mode);
+                let extra = modeLabel((d.params || {}).mode);
+                if (activeType === 'tournament') {
+                    const info = tournamentInfo(d);
+                    extra = [
+                        '单打分组',
+                        '双打分组',
+                        info.format === 'singles' ? '单打' : '双打',
+                        `${info.entryCount}${info.unit}`,
+                        `${info.groupCount}组`,
+                        `${info.knockoutSize}强`,
+                    ].join(' ');
+                }
                 const text = [d.name || '', extra, formatDateTime(d.updatedAt)].join(' ').toLowerCase();
                 return text.includes(q);
             });
@@ -543,11 +576,18 @@
                 ? {
                     type: rec.data.type || 'tournament_grouping',
                     name: rec.data.name || '',
+                    updatedAt: rec.data.updatedAt || null,
+                    config: rec.data.config || null,
+                    format: rec.data.format || null,
+                    entryCount: rec.data.entryCount || (rec.data.teams || []).length,
                     candidateCount: rec.data.candidateCount || 500,
                     teams: rec.data.teams || [],
                     groups: rec.data.groups || null,
                     metrics: rec.data.metrics || null,
                     generatedAt: rec.data.generatedAt || null,
+                    groupMatches: rec.data.groupMatches || {},
+                    rankingLocks: rec.data.rankingLocks || {},
+                    knockout: rec.data.knockout || null,
                     rulesVersion: rec.data.rulesVersion || 1,
                 }
                 : {

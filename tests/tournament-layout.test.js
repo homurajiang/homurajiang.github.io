@@ -2,7 +2,9 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'tournament.html'), 'utf8');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'tournament.html'), 'utf8');
+const pageScript = fs.readFileSync(path.join(root, 'js', 'tournament-page.js'), 'utf8');
 
 function test(name, fn) {
   try {
@@ -14,22 +16,39 @@ function test(name, fn) {
   }
 }
 
-test('moves tournament results into a full-width section', () => {
-  assert.match(html, /<section class="card results-card">/);
+test('exposes configurable singles and doubles controls', () => {
+  assert.match(html, /data-format="singles"/);
+  assert.match(html, /data-format="doubles"/);
+  assert.match(html, /id="entry-count"[^>]*min="4"[^>]*max="32"/s);
+  assert.match(html, /id="group-count"[^>]*min="2"[^>]*max="8"/s);
+  assert.match(html, /id="qualifier-count"[^>]*min="1"[^>]*max="8"/s);
 });
 
-test('uses responsive group cards instead of fixed two-column groups', () => {
-  assert.match(html, /\.group-grid\s*{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*360px\),\s*1fr\)\)/s);
+test('uses a responsive two-column sign sheet for groups and knockout rounds', () => {
+  assert.match(html, /\.sheet-body\s*{[^}]*grid-template-columns:\s*minmax\(250px,\s*\.72fr\)\s*minmax\(0,\s*2\.1fr\)/s);
+  assert.match(html, /\.group-overview-list\s*{[^}]*flex-direction:\s*column/s);
+  assert.match(pageScript, /renderGroupOverview/);
+  assert.match(pageScript, /renderBracketRound/);
 });
 
-test('keeps standings tables from forcing page-wide overflow', () => {
+test('keeps the knockout bracket usable on narrow screens', () => {
+  assert.match(html, /\.bracket-canvas\s*{[^}]*overflow-x:\s*auto/s);
+  assert.match(html, /\.bracket-rounds\s*{[^}]*min-width:\s*max\(760px/s);
+  assert.match(html, /\.knockout-stage-panel\s*{[^}]*border-left:/s);
+});
+
+test('keeps score and standings controls responsive inside the sheet', () => {
   assert.match(html, /\.standings-wrap\s*{[^}]*overflow-x:\s*auto/s);
-  assert.match(html, /\.standings-table\s*{[^}]*min-width:\s*640px/s);
-  assert.match(html, /<div class="standings-wrap">\s*<table class="standings-table">/s);
+  assert.match(html, /\.standings-table\s*{[^}]*min-width:\s*520px/s);
+  assert.match(html, /\.schedule-match\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*max-content/s);
+  assert.match(html, /@media \(max-width: 520px\)[\s\S]*?\.schedule-match\s*{[^}]*grid-template-columns:\s*1fr/s);
 });
 
-test('lets match cards wrap score controls in narrow columns', () => {
-  assert.match(html, /\.schedule-match\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
-  assert.match(html, /\.score-editor\s*{[^}]*flex-wrap:\s*wrap/s);
-}
-);
+test('loads tournament behavior from a dedicated page module', () => {
+  assert.match(html, /<script src="js\/tournament-core\.js"><\/script>\s*<script src="js\/tournament-page\.js"><\/script>/s);
+  assert.match(pageScript, /generateBalancedGroups/);
+  assert.match(pageScript, /createProvisionalRankingLocks/);
+  assert.match(pageScript, /createKnockout/);
+  assert.match(pageScript, /drawBracketConnectors/);
+  assert.match(html, /\.bracket-status-banner/);
+});

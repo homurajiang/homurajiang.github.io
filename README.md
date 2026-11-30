@@ -9,7 +9,9 @@
 - **单打轮转**：单打循环赛模式。
 - **连续出场优化**：默认重排对局顺序，使任一选手连续出场不超过 3 场（兼顾体力）。
 - **实时统计**：比分录入、胜负排名、净胜分统计。
-- **比赛分组与赛程**：支持 12 支双打队伍均衡分为 A/B 两组，自动生成组内单循环赛程、录入比分、确认排名并生成淘汰赛。
+- **单双打比赛分组**：支持单打/双打模式切换，两套名单会分别保留；可配置 4–32 个参赛项、2–8 个小组和每组晋级席位。
+- **灵活小组赛与淘汰赛**：按等级自动均衡分到 A/B/C/D… 组，生成组内单循环；点击生成后立即预排 4/8/16/32 强完整签位，小组排名确认后自动填入真实选手，非 2 的幂人数会自动安排轮空。
+- **签表式比赛视图**：小组总览、淘汰赛对阵、比分录入、排名与冠亚季军集中在一张响应式签表中。
 - **云同步分享**：点一下"开启云同步并分享"就把比赛存到云端并拿到分享链接；之后的改动自动同步。
 - **历史记录**：首页"查看历史记录"集中管理开启过云同步或访问过的对局与比赛分组。
 - **响应式设计**：适配手机和桌面端。
@@ -20,7 +22,7 @@
 index.html       ← 着陆页：三个大入口
   ├── generate.html  ← 生成新对阵
   ├── history.html   ← 查看对局/分组历史
-  └── tournament.html ← 12 队比赛分组
+  └── tournament.html ← 单双打灵活分组与淘汰签表
 
 result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 ```
@@ -32,18 +34,41 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 ├── index.html              # 着陆页
 ├── generate.html           # 对阵生成器
 ├── history.html            # 对局/分组历史列表（从 KV 拉取）
-├── tournament.html         # 12 队分组工具（含赛制规则与 KV 分享）
+├── tournament.html         # 单双打分组签表（配置、赛制规则与 KV 分享）
 ├── result.html             # 对阵结果页（含分享、云同步、访客视图）
 ├── js/
 │   ├── matching.js         # 匹配算法 + 连续出场约束重排
 │   ├── lz-string.min.js    # URL 压缩（分享快照用）
-│   └── share.js            # 分享/云同步模块
+│   ├── share.js            # 分享/云同步模块
+│   ├── tournament-core.js  # 动态分组、排名、淘汰赛核心模型
+│   └── tournament-page.js  # 签表页面状态与交互
+├── tests/
+│   ├── tournament-core.test.js
+│   └── tournament-layout.test.js
 ├── cloudeflare_kv/
 │   ├── worker.js           # Cloudflare Worker（KV REST API）
 │   └── test.sh             # 接口调用示例
 ├── .nojekyll
 └── vercel.json             # Vercel 部署配置（可选）
 ```
+
+## 比赛分组配置
+
+`tournament.html` 的配置模型保存在 `config` 字段：
+
+```js
+{
+  format: 'singles' | 'doubles',
+  entryCount: 16,
+  groupCount: 4,
+  qualifiersPerGroup: 2,
+  candidateCount: 500
+}
+```
+
+- `groups`、`groupMatches` 和 `rankingLocks` 使用动态组名 `A/B/C/D...`，不再写死 A/B 两组。
+- 淘汰赛会按晋级总人数生成对应轮次；4 组 × 每组前 2 名对应 8 强签表。
+- 旧版 `rulesVersion < 3` 的分享数据仍可加载，旧的 A/B 两组、前四晋级赛制会自动推断并迁移。
 
 ## 连续出场约束算法
 
@@ -77,7 +102,7 @@ result.html      ← 对阵结果页（三种角色：local / owner / viewer）
 
 - REST 接口：`GET / PUT / DELETE  /bad_match/<id>`
 - 分组记录：`GET / PUT / DELETE /badminton_tournament/<id>`
-- 分组记录会保存小组赛比分、确认后的排名、淘汰赛比分与晋级结果；旧分组链接会在打开时自动补齐新的赛程字段。
+- 分组记录会保存单双打配置、小组赛比分、确认后的排名、淘汰赛比分与晋级结果；旧分组链接会在打开时自动补齐新的赛程字段。
 - 鉴权：`x-api-key` header
 - Key 白名单：仅 `bad_match/[a-z0-9]{6,32}`、`badminton_tournament/[a-z0-9]{6,32}` 格式
 - 请求体上限：100 KB

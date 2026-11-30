@@ -155,3 +155,145 @@ test('validates best-of-three final scoring', () => {
   assert.strictEqual(TournamentCore.validateBestOfThree([{ team1: 21, team2: 18 }]).complete, false);
   assert.strictEqual(TournamentCore.validateBestOfThree([{ team1: 21, team2: 20 }, { team1: 21, team2: 18 }]).valid, false);
 });
+
+function levelEntries(count, format = 'doubles') {
+  return Array.from({ length: count }, (_, index) => {
+    const id = `entry-${index + 1}`;
+    const players = format === 'singles'
+      ? [{ name: `选手${index + 1}`, level: index + 1, gender: 'M' }]
+      : [
+          { name: `选手${index + 1}A`, level: index + 1, gender: 'M' },
+          { name: `选手${index + 1}B`, level: index + 1, gender: 'F' },
+        ];
+    return {
+      id,
+      displayName: `参赛项${index + 1}`,
+      players,
+      totalLevel: players.reduce((sum, player) => sum + player.level, 0),
+      femaleCount: players.filter(player => player.gender === 'F').length,
+    };
+  });
+}
+
+function locksForGroups(groupNames, qualifiersPerGroup) {
+  return Object.fromEntries(groupNames.map(group => [
+    group,
+    {
+      confirmedAt: '2026-11-30T00:00:00.000Z',
+      seeds: Array.from({ length: qualifiersPerGroup }, (_, index) => ({
+        seed: `${group}${index + 1}`,
+        teamId: `${group.toLowerCase()}${index + 1}`,
+      })),
+    },
+  ]));
+}
+
+test('balances 16 entries across four groups', () => {
+  const result = TournamentCore.generateBalancedGroups(levelEntries(16), {
+    groupCount: 4,
+    tries: 250,
+  });
+  assert.deepStrictEqual(Object.keys(result.groups), ['A', 'B', 'C', 'D']);
+  assert.deepStrictEqual(Object.values(result.groups).map(group => group.length), [4, 4, 4, 4]);
+  assert.strictEqual(result.metrics.maxTotalDiff, 0);
+  assert.deepStrictEqual(result.metrics.groupSizes, { A: 4, B: 4, C: 4, D: 4 });
+});
+
+test('preserves singles format and configured qualifier count when normalizing state', () => {
+  const payload = {
+    teams: levelEntries(16, 'singles'),
+    groups: {
+      A: levelEntries(4, 'singles'),
+      B: levelEntries(4, 'singles'),
+      C: levelEntries(4, 'singles'),
+      D: levelEntries(4, 'singles'),
+    },
+    config: {
+      format: 'singles',
+      entryCount: 16,
+      groupCount: 4,
+      qualifiersPerGroup: 2,
+      candidateCount: 500,
+    },
+    rulesVersion: 3,
+  };
+  const normalized = TournamentCore.ensureTournamentState(payload);
+  assert.strictEqual(normalized.format, 'singles');
+  assert.strictEqual(normalized.config.qualifiersPerGroup, 2);
+  assert.deepStrictEqual(Object.keys(normalized.groupMatches), ['A', 'B', 'C', 'D']);
+});
+
+test('migrates legacy two-group tournaments to the flexible state model', () => {
+  const groups = groupsFixture();
+  const normalized = TournamentCore.ensureTournamentState({
+    teams: [...groups.A, ...groups.B],
+    groups,
+    rulesVersion: 2,
+  });
+  assert.strictEqual(normalized.format, 'doubles');
+  assert.deepStrictEqual(normalized.config, {
+    format: 'doubles',
+    entryCount: 12,
+    groupCount: 2,
+    qualifiersPerGroup: 4,
+    candidateCount: 500,
+  });
+  assert.strictEqual(normalized.groupMatches.A.length, 15);
+  assert.strictEqual(normalized.groupMatches.B.length, 15);
+});
+
+test('creates an eight-player knockout from four groups with two qualifiers each', () => {
+  const locks = locksForGroups(['A', 'B', 'C', 'D'], 2);
+  const knockout = TournamentCore.createKnockout(locks, '2026-11-30T01:00:00.000Z');
+  assert.strictEqual(knockout.bracketSize, 8);
+  assert.deepStrictEqual(knockout.roundOrder, ['quarterfinals', 'semifinals', 'final']);
+  assert.deepStrictEqual(knockout.rounds.quarterfinals.map(match => [match.team1Id, match.team2Id]), [
+    ['a1', 'b2'],
+    ['b1', 'a2'],
+    ['c1', 'd2'],
+    ['d1', 'c2'],
+  ]);
+  assert.strictEqual(TournamentCore.getKnockoutRounds(knockout).length, 3);
+});
+
+test('pre-arranges knockout seed placeholders before group rankings are confirmed', () => {
+  const locks = TournamentCore.createProvisionalRankingLocks(['A', 'B', 'C', 'D'], 2, {});
+  const knockout = TournamentCore.createKnockout(locks, 'x');
+  assert.deepStrictEqual(knockout.rounds.quarterfinals.map(match => [match.team1Id, match.team2Id]), [
+    ['__seed__:A1', '__seed__:B2'],
+    ['__seed__:B1', '__seed__:A2'],
+    ['__seed__:C1', '__seed__:D2'],
+    ['__seed__:D1', '__seed__:C2'],
+  ]);
+});
+
+test('advances winners through a configurable four-group bracket', () => {
+  let knockout = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C', 'D'], 2), 'x');
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF1', { score: { team1: 21, team2: 10 } });
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF2', { score: { team1: 18, team2: 21 } });
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF3', { score: { team1: 21, team2: 15 } });
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF4', { score: { team1: 16, team2: 21 } });
+  assert.deepStrictEqual(knockout.rounds.semifinals.map(match => [match.team1Id, match.team2Id]), [
+    ['a1', 'a2'],
+    ['c1', 'c2'],
+  ]);
+
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'SF1', { score: { team1: 21, team2: 11 } });
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'SF2', { score: { team1: 17, team2: 21 } });
+  assert.deepStrictEqual(knockout.rounds.final[0].team1Id, 'a1');
+  assert.deepStrictEqual(knockout.rounds.final[0].team2Id, 'c2');
+  assert.deepStrictEqual(knockout.rounds.thirdPlace[0].team1Id, 'a2');
+  assert.deepStrictEqual(knockout.rounds.thirdPlace[0].team2Id, 'c1');
+});
+
+test('supports a larger sixteen-player knockout and automatic byes', () => {
+  const sixteen = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C', 'D'], 4), 'x');
+  assert.strictEqual(sixteen.bracketSize, 16);
+  assert.deepStrictEqual(sixteen.roundOrder, ['roundOf16', 'quarterfinals', 'semifinals', 'final']);
+
+  const threeGroups = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C'], 1), 'x');
+  assert.strictEqual(threeGroups.bracketSize, 4);
+  const bye = threeGroups.rounds.semifinals.find(match => match.isBye);
+  assert.ok(bye);
+  assert.ok(bye.winnerId);
+});
