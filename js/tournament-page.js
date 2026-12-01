@@ -961,6 +961,9 @@
       const bracketHeight = Math.max(430, firstRoundMatches * 138);
       const lockedCount = groupNames().filter(name => state.rankingLocks[name]).length;
       const canEditBracket = state.canEditTournament && !state.knockoutProvisional;
+      const editUnavailableReason = state.knockoutProvisional
+        ? '请先完成并确认所有小组排名'
+        : (!state.canEditTournament ? '只有比赛创建者可以编辑签位' : '');
       const statusClass = state.bracketEditMode
         ? 'is-editing'
         : (state.knockoutProvisional ? 'is-provisional' : 'is-ready');
@@ -970,8 +973,10 @@
       const statusText = state.bracketEditMode
         ? '拖动首轮选手到另一个签位，或依次点选两个签位交换。点击“保存修改”后才会生效，并清空已录入的淘汰赛比分。'
         : (state.knockoutProvisional
-          ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组，排名确认后将自动填入真实选手。`
-          : '所有小组排名已确认，淘汰赛比分现在可以录入。');
+          ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组。完成并确认全部小组排名后，可填入真实选手并手动编辑签位。`
+          : (state.canEditTournament
+            ? '所有小组排名已确认，淘汰赛比分现在可以录入，也可以手动调整首轮签位。'
+            : '所有小组排名已确认。当前为只读访问，只有比赛创建者可以手动编辑签位。'));
       return `
         <div class="bracket-status-banner ${statusClass}">
           <span class="bracket-status-mark">${statusMark}</span>
@@ -981,11 +986,16 @@
               <button class="btn btn-quiet bracket-cancel-edit-btn" type="button">取消</button>
               <button class="btn btn-primary bracket-save-edit-btn" type="button" ${state.bracketEditDirty ? '' : 'disabled'}>保存修改</button>
             </div>
-          ` : (canEditBracket ? `
+          ` : `
             <div class="bracket-status-actions">
-              <button class="btn btn-quiet edit-bracket-btn" type="button">编辑签位</button>
+              <button
+                class="btn btn-quiet edit-bracket-btn"
+                type="button"
+                ${canEditBracket ? '' : 'disabled'}
+                ${editUnavailableReason ? `title="${escapeHtml(editUnavailableReason)}"` : ''}
+              >编辑签位</button>
             </div>
-          ` : '')}
+          `}
         </div>
         <div class="bracket-canvas" data-bracket-canvas>
           <svg class="bracket-connectors" data-bracket-connectors aria-hidden="true"></svg>
