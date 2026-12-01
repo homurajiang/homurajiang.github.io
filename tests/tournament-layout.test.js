@@ -57,3 +57,13 @@ test('loads tournament behavior from a dedicated page module', () => {
   assert.match(html, /js\/html2canvas\.min\.js/);
   assert.match(html, /\.bracket-status-banner/);
 });
+
+test('keeps bracket dragging behind an explicit edit and save flow', () => {
+  assert.match(pageScript, /function beginBracketEdit/);
+  assert.match(pageScript, /function saveBracketEdit/);
+  assert.match(pageScript, /swapBracketEditSlots/);
+  assert.match(pageScript, /bracket-save-edit-btn/);
+  assert.match(pageScript, /draggable="true"/);
+  assert.match(html, /\.bracket-side\.is-swappable/);
+  assert.match(html, /\.bracket-side\.is-drop-target/);
+});

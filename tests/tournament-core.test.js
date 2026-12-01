@@ -286,6 +286,26 @@ test('advances winners through a configurable four-group bracket', () => {
   assert.deepStrictEqual(knockout.rounds.thirdPlace[0].team2Id, 'c1');
 });
 
+test('swaps first-round slots and clears stale knockout results', () => {
+  let knockout = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C', 'D'], 2), 'x');
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF1', { score: { team1: 21, team2: 10 } });
+  knockout = TournamentCore.updateKnockoutMatch(knockout, 'QF2', { score: { team1: 21, team2: 12 } });
+  assert.strictEqual(knockout.rounds.semifinals[0].team1Id, 'a1');
+  assert.strictEqual(knockout.rounds.semifinals[0].team2Id, 'b1');
+
+  knockout = TournamentCore.swapKnockoutTeamSlots(
+    knockout,
+    { matchId: 'QF1', side: 'team1' },
+    { matchId: 'QF2', side: 'team1' }
+  );
+  assert.strictEqual(knockout.rounds.quarterfinals[0].team1Id, 'b1');
+  assert.strictEqual(knockout.rounds.quarterfinals[1].team1Id, 'a1');
+  assert.strictEqual(knockout.rounds.quarterfinals[0].score, null);
+  assert.strictEqual(knockout.rounds.quarterfinals[1].score, null);
+  assert.strictEqual(knockout.rounds.semifinals[0].team1Id, null);
+  assert.strictEqual(knockout.rounds.semifinals[0].team2Id, null);
+});
+
 test('supports a larger sixteen-player knockout and automatic byes', () => {
   const sixteen = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C', 'D'], 4), 'x');
   assert.strictEqual(sixteen.bracketSize, 16);

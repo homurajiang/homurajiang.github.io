@@ -620,7 +620,7 @@
             return location.origin
                 + location.pathname.replace(/history\.html$/, targetPage)
                 + '#id=' + encodeURIComponent(rec.id)
-                + '&d=' + Share.compressData(snapshot);
+                + '&d=' + encodeURIComponent(Share.compressData(snapshot));
         }
 
         async function handleShare(id) {

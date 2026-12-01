@@ -262,14 +262,14 @@
     const base = location.origin + location.pathname;
     const parts = [];
     if (id) parts.push('id=' + encodeURIComponent(id));
-    if (data) parts.push('d=' + compressData(stampSnapshot(data)));
+    if (data) parts.push('d=' + encodeURIComponent(compressData(stampSnapshot(data))));
     return parts.length ? base + '#' + parts.join('&') : base;
   }
 
   function updateAddressBar({ id, data }) {
     const parts = [];
     if (id) parts.push('id=' + encodeURIComponent(id));
-    if (data) parts.push('d=' + compressData(stampSnapshot(data)));
+    if (data) parts.push('d=' + encodeURIComponent(compressData(stampSnapshot(data))));
     const newHash = parts.length ? '#' + parts.join('&') : '';
     if (location.hash !== newHash) {
       history.replaceState(null, '', location.pathname + location.search + newHash);

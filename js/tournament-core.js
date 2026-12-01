@@ -780,6 +780,36 @@
     return recalculateKnockout(next);
   }
 
+  function swapKnockoutTeamSlots(knockout, sourceSlot, targetSlot) {
+    const next = cloneKnockout(knockout);
+    const sourceMatch = allKnockoutMatches(next).find(match => match.id === sourceSlot.matchId);
+    const targetMatch = allKnockoutMatches(next).find(match => match.id === targetSlot.matchId);
+    if (!sourceMatch || !targetMatch) return next;
+    if (!['team1', 'team2'].includes(sourceSlot.side) || !['team1', 'team2'].includes(targetSlot.side)) {
+      return next;
+    }
+    if (sourceMatch.id === targetMatch.id && sourceSlot.side === targetSlot.side) return next;
+    if (sourceMatch.roundKey !== targetMatch.roundKey) return next;
+
+    const sourceTeamKey = sourceSlot.side === 'team1' ? 'team1Id' : 'team2Id';
+    const targetTeamKey = targetSlot.side === 'team1' ? 'team1Id' : 'team2Id';
+    const sourceLabelKey = sourceSlot.side === 'team1' ? 'source1' : 'source2';
+    const targetLabelKey = targetSlot.side === 'team1' ? 'source1' : 'source2';
+    [sourceMatch[sourceTeamKey], targetMatch[targetTeamKey]] = [
+      targetMatch[targetTeamKey],
+      sourceMatch[sourceTeamKey],
+    ];
+    [sourceMatch[sourceLabelKey], targetMatch[targetLabelKey]] = [
+      targetMatch[targetLabelKey],
+      sourceMatch[sourceLabelKey],
+    ];
+    sourceMatch.isBye = !sourceMatch.team1Id !== !sourceMatch.team2Id;
+    targetMatch.isBye = !targetMatch.team1Id !== !targetMatch.team2Id;
+
+    allKnockoutMatches(next).forEach(resetMatchResult);
+    return recalculateKnockout(next);
+  }
+
   function getKnockoutRounds(knockout) {
     if (!knockout) return [];
     return knockoutRoundKeys(knockout).map((key, index) => {
@@ -812,6 +842,7 @@
     allKnockoutMatches,
     validateBestOfThree,
     updateKnockoutMatch,
+    swapKnockoutTeamSlots,
     roundLabelForMatches,
   };
 });

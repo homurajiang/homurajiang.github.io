@@ -35,8 +35,10 @@ test('routes Vercel KV requests through the same-origin proxy', () => {
 
 test('history links retain a local snapshot fallback', () => {
   const history = read('history.html');
+  const share = read('js/share.js');
   assert.match(history, /function buildRecordShareUrl/);
-  assert.match(history, /Share\.compressData\(snapshot\)/);
+  assert.match(history, /encodeURIComponent\(Share\.compressData\(snapshot\)\)/);
+  assert.match(share, /encodeURIComponent\(compressData\(stampSnapshot\(data\)\)\)/);
   assert.match(history, /if \(url\) location\.href = url/);
 });
 

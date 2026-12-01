@@ -1323,6 +1323,11 @@
             background: rgba(232, 243, 239, .74);
         }
 
+        .bracket-status-banner.is-editing {
+            border-color: rgba(210, 148, 35, .3);
+            background: rgba(255, 247, 221, .92);
+        }
+
         .bracket-status-mark {
             flex: 0 0 auto;
             padding: 4px 7px;
@@ -1339,10 +1344,29 @@
             background: var(--green);
         }
 
+        .bracket-status-banner.is-editing .bracket-status-mark {
+            color: var(--ink);
+            background: var(--amber);
+        }
+
         .bracket-status-banner p {
             margin: 0;
             font-size: 10px;
             line-height: 1.55;
+        }
+
+        .bracket-status-actions {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 7px;
+            margin-left: auto;
+        }
+
+        .bracket-status-actions .btn {
+            min-height: 34px;
+            padding: 7px 12px;
+            font-size: 12px;
         }
 
         .bracket-connectors {
@@ -1472,6 +1496,7 @@
         }
 
         .bracket-side {
+            position: relative;
             display: grid;
             min-height: 29px;
             grid-template-columns: 29px minmax(0, 1fr);
@@ -1480,6 +1505,58 @@
             padding-right: 43px;
             border-bottom: 1px solid #eef0ed;
             color: var(--ink-soft);
+        }
+
+        .bracket-side.is-swappable {
+            cursor: grab;
+            border: 1px dashed rgba(210, 148, 35, .34);
+            border-radius: 7px;
+            padding-right: 43px;
+            background: rgba(255, 247, 221, .64);
+            transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, opacity .16s ease;
+            touch-action: manipulation;
+        }
+
+        .bracket-side.is-swappable::before {
+            position: absolute;
+            left: 3px;
+            color: #b48622;
+            content: "⋮⋮";
+            font-size: 12px;
+            letter-spacing: -2px;
+        }
+
+        .bracket-side.is-swappable .bracket-seed {
+            margin-left: 10px;
+        }
+
+        .bracket-side.is-swappable:hover,
+        .bracket-side.is-swappable:focus-visible {
+            border-color: rgba(210, 148, 35, .72);
+            outline: none;
+            background: #fff8df;
+            box-shadow: 0 0 0 2px rgba(210, 148, 35, .12);
+        }
+
+        .bracket-side.is-selected {
+            border-color: var(--blue);
+            background: var(--blue-soft);
+            box-shadow: 0 0 0 2px rgba(64, 126, 232, .14);
+        }
+
+        .bracket-side.is-drop-target {
+            border-color: var(--green);
+            background: var(--green-soft);
+            box-shadow: 0 0 0 3px rgba(35, 107, 92, .16);
+        }
+
+        .bracket-side.is-dragging {
+            cursor: grabbing;
+            opacity: .42;
+        }
+
+        .bracket-match.is-editing .bracket-score-editor {
+            opacity: .32;
         }
 
         .bracket-side:last-of-type {
@@ -2314,6 +2391,17 @@
             .sheet-operations {
                 padding-right: 17px;
                 padding-left: 17px;
+            }
+
+            .bracket-status-banner {
+                align-items: flex-start;
+                flex-wrap: wrap;
+            }
+
+            .bracket-status-actions {
+                width: 100%;
+                margin-left: 0;
+                justify-content: flex-end;
             }
 
             .group-overview-list {

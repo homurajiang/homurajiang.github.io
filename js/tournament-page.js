@@ -63,6 +63,11 @@
       rankingLocks: {},
       knockout: null,
       knockoutProvisional: false,
+      bracketEditMode: false,
+      bracketEditDraft: null,
+      bracketEditDirty: false,
+      bracketDragSlot: null,
+      bracketSelectedSlot: null,
       latestRemoteUpdatedAt: null,
       canEditTournament: true,
       openGroups: new Set(['A']),
@@ -401,6 +406,11 @@
       state.rankingLocks = {};
       state.knockout = null;
       state.knockoutProvisional = false;
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
       state.openGroups = new Set(['A']);
       renderResult();
     }
@@ -505,6 +515,11 @@
 
     function refreshBracketBlueprint() {
       const names = groupNames();
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
       if (!names.length) {
         state.knockout = null;
         state.knockoutProvisional = false;
@@ -523,6 +538,64 @@
     function provisionalSeedName(seed) {
       const match = /^([A-Z])(\d+)$/.exec(seed || '');
       return match ? `${match[1]} 组第 ${match[2]}` : seed;
+    }
+
+    function activeKnockout() {
+      return state.bracketEditMode ? state.bracketEditDraft : state.knockout;
+    }
+
+    function sameBracketSlot(a, b) {
+      return !!a && !!b && a.matchId === b.matchId && a.side === b.side;
+    }
+
+    function beginBracketEdit() {
+      if (!state.canEditTournament || !state.knockout || state.knockoutProvisional) return;
+      state.bracketEditDraft = JSON.parse(JSON.stringify(state.knockout));
+      state.bracketEditMode = true;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
+      renderResult();
+    }
+
+    function cancelBracketEdit() {
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
+      renderResult();
+    }
+
+    function saveBracketEdit() {
+      if (!state.bracketEditMode || !state.bracketEditDraft) return;
+      state.knockout = JSON.parse(JSON.stringify(state.bracketEditDraft));
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
+      persistDraft();
+      renderResult();
+      showToast('签位修改已保存，淘汰赛比分已按新签位重置', 'success');
+    }
+
+    function swapBracketEditSlots(sourceSlot, targetSlot) {
+      if (!state.bracketEditMode || !state.bracketEditDraft) return;
+      if (sameBracketSlot(sourceSlot, targetSlot)) {
+        state.bracketSelectedSlot = null;
+        renderResult();
+        return;
+      }
+      state.bracketEditDraft = Core.swapKnockoutTeamSlots(
+        state.bracketEditDraft,
+        sourceSlot,
+        targetSlot
+      );
+      state.bracketEditDirty = true;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
+      renderResult();
     }
 
     function allGroupEntries() {
@@ -696,9 +769,9 @@
             ${renderStandings(groupName, entries, matches)}
             <div class="group-detail-actions">
               ${lock
-                ? `<button class="btn btn-quiet unlock-ranking-btn" data-group="${groupName}" ${state.canEditTournament ? '' : 'disabled'}>解锁排名</button>
+                ? `<button class="btn btn-quiet unlock-ranking-btn" data-group="${groupName}" ${state.canEditTournament && !state.bracketEditMode ? '' : 'disabled'}>解锁排名</button>
                    <span class="lock-note">${lock.seeds.map(seed => `${escapeHtml(seed.seed)} ${escapeHtml(shortTeamName(teamById(seed.teamId)))}`).join(' · ')}</span>`
-                : `<button class="btn btn-primary confirm-ranking-btn" data-group="${groupName}" ${confirmState.ok && state.canEditTournament ? '' : 'disabled'}>确认排名</button>
+                : `<button class="btn btn-primary confirm-ranking-btn" data-group="${groupName}" ${confirmState.ok && state.canEditTournament && !state.bracketEditMode ? '' : 'disabled'}>确认排名</button>
                    <span class="lock-note">${escapeHtml(confirmState.message || `将锁定 ${groupName}1-${groupName}${state.config.qualifiersPerGroup} 名次`)}</span>`}
             </div>
           </div>
@@ -753,8 +826,9 @@
       const teamId = side === 'team1' ? match.team1Id : match.team2Id;
       const source = side === 'team1' ? match.source1 : match.source2;
       const team = teamById(teamId);
-      const firstRoundKey = state.knockout && state.knockout.roundOrder
-        ? state.knockout.roundOrder[0]
+      const knockout = activeKnockout();
+      const firstRoundKey = knockout && knockout.roundOrder
+        ? knockout.roundOrder[0]
         : null;
       const isFirstRound = match.roundKey === firstRoundKey;
       const isSeedPlaceholder = String(teamId || '').startsWith('__seed__:');
@@ -763,10 +837,21 @@
         ? '轮空'
         : (isFirstRound ? provisionalSeedName(source) : source);
       const isWinner = match.winnerId && match.winnerId === teamId;
+      const canSwap = state.bracketEditMode
+        && state.canEditTournament
+        && !state.knockoutProvisional
+        && isFirstRound
+        && !!team;
+      const slot = { matchId: match.id, side };
+      const isSelected = sameBracketSlot(state.bracketSelectedSlot, slot);
+      const teamName = team ? shortTeamName(team) : placeholder || '待定';
       return `
-        <div class="bracket-side ${isWinner ? 'is-winner' : ''} ${team ? '' : 'is-placeholder'}">
+        <div
+          class="bracket-side ${isWinner ? 'is-winner' : ''} ${team ? '' : 'is-placeholder'} ${canSwap ? 'is-swappable' : ''} ${isSelected ? 'is-selected' : ''}"
+          ${canSwap ? `draggable="true" role="button" tabindex="0" aria-pressed="${isSelected}" data-slot-match-id="${match.id}" data-slot-side="${side}" aria-label="交换 ${escapeHtml(teamName)} 的签位"` : ''}
+        >
           <span class="bracket-seed">${escapeHtml(seed || '待定')}</span>
-          <span class="bracket-team-name">${escapeHtml(team ? shortTeamName(team) : placeholder || '待定')}</span>
+          <span class="bracket-team-name">${escapeHtml(teamName)}</span>
         </div>
       `;
     }
@@ -775,17 +860,23 @@
       const seedMap = seedByTeamId();
       const ready = !!(match.team1Id && match.team2Id);
       const isSeries = match.scoreMode === 'bestOfThree';
-      const scoringReady = !state.knockoutProvisional;
+      const scoringReady = !state.knockoutProvisional && !state.bracketEditMode;
+      const knockout = activeKnockout();
+      const isFirstRound = !!knockout
+        && match.roundKey === (knockout.roundOrder || [])[0];
       const validation = isSeries
         ? (match.games ? Core.validateBestOfThree(match.games) : { valid: true, message: '' })
         : (match.score ? Core.validateSingleScore(match.score) : { valid: true, message: '' });
-      const status = state.knockoutProvisional
-        ? '签位预排'
-        : (match.isBye ? '轮空晋级' : (match.winnerId ? '已结束' : (ready ? '待录入' : '等待晋级')));
+      const status = state.bracketEditMode
+        ? (isFirstRound ? '可交换' : '等待晋级')
+        : (state.knockoutProvisional
+          ? '签位预排'
+          : (match.isBye ? '轮空晋级' : (match.winnerId ? '已结束' : (ready ? '待录入' : '等待晋级'))));
       return `
         <article
-          class="bracket-match ${isThirdPlace ? 'is-third-place' : ''} ${match.winnerId ? 'has-result' : ''} ${match.isBye ? 'is-bye' : ''}"
+          class="bracket-match ${isThirdPlace ? 'is-third-place' : ''} ${match.winnerId ? 'has-result' : ''} ${match.isBye ? 'is-bye' : ''} ${state.bracketEditMode ? 'is-editing' : ''}"
           data-ko-match-id="${match.id}"
+          data-round-key="${match.roundKey}"
           data-score-mode="${match.scoreMode}"
           data-next-match-id="${match.nextMatchId || ''}"
         >
@@ -813,7 +904,8 @@
 
     function renderBracketRound(round, roundIndex, bracketHeight) {
       const isFinal = round.key === 'final';
-      const thirdPlace = state.knockout && (state.knockout.rounds.thirdPlace || [])[0];
+      const knockout = activeKnockout();
+      const thirdPlace = knockout && (knockout.rounds.thirdPlace || [])[0];
       return `
         <section class="bracket-round bracket-round-${roundIndex}" data-round-key="${round.key}">
           <header class="bracket-round-head">
@@ -835,9 +927,11 @@
     }
 
     function renderPodium() {
-      if (!state.knockout) return '';
-      const final = (state.knockout.rounds.final || [])[0];
-      const third = (state.knockout.rounds.thirdPlace || [])[0];
+      if (state.bracketEditMode) return '';
+      const knockout = activeKnockout();
+      if (!knockout) return '';
+      const final = (knockout.rounds.final || [])[0];
+      const third = (knockout.rounds.thirdPlace || [])[0];
       if (!final || !final.winnerId) return '';
       return `
         <div class="podium-strip">
@@ -849,7 +943,8 @@
     }
 
     function renderBracket() {
-      if (!state.knockout) {
+      const knockout = activeKnockout();
+      if (!knockout) {
         const locked = groupNames().filter(name => state.rankingLocks[name]).length;
         return `
           <div class="bracket-placeholder">
@@ -861,16 +956,36 @@
         `;
       }
 
-      const rounds = Core.getKnockoutRounds(state.knockout);
+      const rounds = Core.getKnockoutRounds(knockout);
       const firstRoundMatches = rounds.length ? rounds[0].matches.length : 1;
       const bracketHeight = Math.max(430, firstRoundMatches * 138);
       const lockedCount = groupNames().filter(name => state.rankingLocks[name]).length;
+      const canEditBracket = state.canEditTournament && !state.knockoutProvisional;
+      const statusClass = state.bracketEditMode
+        ? 'is-editing'
+        : (state.knockoutProvisional ? 'is-provisional' : 'is-ready');
+      const statusMark = state.bracketEditMode
+        ? '编辑'
+        : (state.knockoutProvisional ? '预排' : '就绪');
+      const statusText = state.bracketEditMode
+        ? '拖动首轮选手到另一个签位，或依次点选两个签位交换。点击“保存修改”后才会生效，并清空已录入的淘汰赛比分。'
+        : (state.knockoutProvisional
+          ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组，排名确认后将自动填入真实选手。`
+          : '所有小组排名已确认，淘汰赛比分现在可以录入。');
       return `
-        <div class="bracket-status-banner ${state.knockoutProvisional ? 'is-provisional' : 'is-ready'}">
-          <span class="bracket-status-mark">${state.knockoutProvisional ? '预排' : '就绪'}</span>
-          <p>${state.knockoutProvisional
-            ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组，排名确认后将自动填入真实选手。`
-            : '所有小组排名已确认，淘汰赛比分现在可以录入。'}</p>
+        <div class="bracket-status-banner ${statusClass}">
+          <span class="bracket-status-mark">${statusMark}</span>
+          <p>${statusText}</p>
+          ${state.bracketEditMode ? `
+            <div class="bracket-status-actions">
+              <button class="btn btn-quiet bracket-cancel-edit-btn" type="button">取消</button>
+              <button class="btn btn-primary bracket-save-edit-btn" type="button" ${state.bracketEditDirty ? '' : 'disabled'}>保存修改</button>
+            </div>
+          ` : (canEditBracket ? `
+            <div class="bracket-status-actions">
+              <button class="btn btn-quiet edit-bracket-btn" type="button">编辑签位</button>
+            </div>
+          ` : '')}
         </div>
         <div class="bracket-canvas" data-bracket-canvas>
           <svg class="bracket-connectors" data-bracket-connectors aria-hidden="true"></svg>
@@ -960,8 +1075,8 @@
           </div>
         </div>
       `;
-      elements.saveBtn.disabled = !state.canEditTournament && !state.groups;
-      elements.exportImageBtn.disabled = false;
+      elements.saveBtn.disabled = state.bracketEditMode;
+      elements.exportImageBtn.disabled = state.bracketEditMode;
       window.requestAnimationFrame(drawBracketConnectors);
     }
 
@@ -1057,6 +1172,11 @@
       state.rankingLocks = normalized.rankingLocks || {};
       state.knockout = normalized.knockout || null;
       state.knockoutProvisional = false;
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
       state.latestRemoteUpdatedAt = normalized.updatedAt || null;
       state.rosterDrafts[state.config.format] = JSON.parse(JSON.stringify(entries));
       state.openGroups = new Set([groupNames()[0] || 'A']);
@@ -1135,7 +1255,7 @@
 
     function updateKnockoutScore(input) {
       const card = input.closest('.bracket-match');
-      if (!card || !state.knockout || state.knockoutProvisional || !state.canEditTournament) return;
+      if (!card || !state.knockout || state.knockoutProvisional || state.bracketEditMode || !state.canEditTournament) return;
       const matchId = card.dataset.koMatchId;
       if (card.dataset.scoreMode === 'bestOfThree') {
         const games = [0, 1, 2].map(index => {
@@ -1161,7 +1281,7 @@
     }
 
     function confirmGroup(groupName) {
-      if (!state.canEditTournament) return;
+      if (!state.canEditTournament || state.bracketEditMode) return;
       const standings = Core.computeStandings(
         groupName,
         state.groups[groupName] || [],
@@ -1192,7 +1312,7 @@
     }
 
     function unlockGroup(groupName) {
-      if (!state.canEditTournament) return;
+      if (!state.canEditTournament || state.bracketEditMode) return;
       const ok = !state.knockout || window.confirm('解锁排名会重置淘汰赛及淘汰赛比分，确定继续吗？');
       if (!ok) return;
       state.rankingLocks[groupName] = null;
@@ -1228,6 +1348,10 @@
 
     async function saveBracketImage() {
       const sheet = elements.resultPanel.querySelector('.sign-sheet');
+      if (state.bracketEditMode) {
+        showToast('请先保存或取消签位编辑', 'error');
+        return;
+      }
       if (!sheet || !state.groups) {
         showToast('请先生成分组与签表', 'error');
         return;
@@ -1377,6 +1501,10 @@
     }
 
     async function saveToCloud() {
+      if (state.bracketEditMode) {
+        showToast('请先保存或取消签位编辑', 'error');
+        return;
+      }
       if (!state.groups) {
         showToast('请先生成分组', 'error');
         return;
@@ -1505,6 +1633,32 @@
     });
 
     elements.resultPanel.addEventListener('click', event => {
+      const editButton = event.target.closest('.edit-bracket-btn');
+      if (editButton) {
+        beginBracketEdit();
+        return;
+      }
+      const cancelEditButton = event.target.closest('.bracket-cancel-edit-btn');
+      if (cancelEditButton) {
+        cancelBracketEdit();
+        return;
+      }
+      const saveEditButton = event.target.closest('.bracket-save-edit-btn');
+      if (saveEditButton) {
+        saveBracketEdit();
+        return;
+      }
+      const slot = event.target.closest('.bracket-side.is-swappable');
+      if (state.bracketEditMode && slot) {
+        const nextSlot = { matchId: slot.dataset.slotMatchId, side: slot.dataset.slotSide };
+        if (!state.bracketSelectedSlot) {
+          state.bracketSelectedSlot = nextSlot;
+          renderResult();
+        } else {
+          swapBracketEditSlots(state.bracketSelectedSlot, nextSlot);
+        }
+        return;
+      }
       const confirmButton = event.target.closest('.confirm-ranking-btn');
       if (confirmButton) {
         confirmGroup(confirmButton.dataset.group);
@@ -1512,6 +1666,68 @@
       }
       const unlockButton = event.target.closest('.unlock-ranking-btn');
       if (unlockButton) unlockGroup(unlockButton.dataset.group);
+    });
+
+    elements.resultPanel.addEventListener('keydown', event => {
+      if (!state.bracketEditMode || !['Enter', ' '].includes(event.key)) return;
+      const slot = event.target.closest('.bracket-side.is-swappable');
+      if (!slot) return;
+      event.preventDefault();
+      const nextSlot = { matchId: slot.dataset.slotMatchId, side: slot.dataset.slotSide };
+      if (!state.bracketSelectedSlot) {
+        state.bracketSelectedSlot = nextSlot;
+        renderResult();
+      } else {
+        swapBracketEditSlots(state.bracketSelectedSlot, nextSlot);
+      }
+    });
+
+    elements.resultPanel.addEventListener('dragstart', event => {
+      if (!state.bracketEditMode) return;
+      const slot = event.target.closest('.bracket-side.is-swappable');
+      if (!slot) return;
+      state.bracketDragSlot = {
+        matchId: slot.dataset.slotMatchId,
+        side: slot.dataset.slotSide,
+      };
+      slot.classList.add('is-dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', JSON.stringify(state.bracketDragSlot));
+      }
+    });
+
+    elements.resultPanel.addEventListener('dragover', event => {
+      if (!state.bracketEditMode || !state.bracketDragSlot) return;
+      const slot = event.target.closest('.bracket-side.is-swappable');
+      if (!slot) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      elements.resultPanel.querySelectorAll('.bracket-side.is-drop-target').forEach(item => {
+        if (item !== slot) item.classList.remove('is-drop-target');
+      });
+      slot.classList.add('is-drop-target');
+    });
+
+    elements.resultPanel.addEventListener('dragleave', event => {
+      const slot = event.target.closest('.bracket-side.is-drop-target');
+      if (slot && !slot.contains(event.relatedTarget)) slot.classList.remove('is-drop-target');
+    });
+
+    elements.resultPanel.addEventListener('drop', event => {
+      if (!state.bracketEditMode) return;
+      const slot = event.target.closest('.bracket-side.is-swappable');
+      if (!slot) return;
+      event.preventDefault();
+      const targetSlot = { matchId: slot.dataset.slotMatchId, side: slot.dataset.slotSide };
+      const sourceSlot = state.bracketDragSlot;
+      if (sourceSlot) swapBracketEditSlots(sourceSlot, targetSlot);
+    });
+
+    elements.resultPanel.addEventListener('dragend', () => {
+      elements.resultPanel.querySelectorAll('.bracket-side.is-dragging, .bracket-side.is-drop-target')
+        .forEach(element => element.classList.remove('is-dragging', 'is-drop-target'));
+      state.bracketDragSlot = null;
     });
 
     elements.resultPanel.addEventListener('toggle', event => {
@@ -1539,6 +1755,11 @@
       state.rankingLocks = {};
       state.knockout = null;
       state.knockoutProvisional = false;
+      state.bracketEditMode = false;
+      state.bracketEditDraft = null;
+      state.bracketEditDirty = false;
+      state.bracketDragSlot = null;
+      state.bracketSelectedSlot = null;
       elements.name.value = '';
       renderEntryInputs(state.entries);
       refreshEditControls();
