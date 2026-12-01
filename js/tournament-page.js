@@ -69,6 +69,9 @@
       bracketEditDirty: false,
       bracketDragSlot: null,
       bracketSelectedSlot: null,
+      groupEditDraft: null,
+      groupDragItem: null,
+      groupSelectedItem: null,
       latestRemoteUpdatedAt: null,
       canEditTournament: true,
       openGroups: new Set(['A']),
@@ -413,6 +416,9 @@
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupEditDraft = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       state.openGroups = new Set(['A']);
       renderResult();
     }
@@ -510,6 +516,42 @@
         : [];
     }
 
+    function activeGroups() {
+      return state.bracketEditMode && state.groupEditDraft
+        ? state.groupEditDraft
+        : state.groups;
+    }
+
+    function groupEditingAllowed() {
+      const hasRecordedScore = Object.values(state.groupMatches || {})
+        .some(matches => (matches || []).some(match => !!match.score));
+      const hasConfirmedRanking = Object.values(state.rankingLocks || {}).some(Boolean);
+      return !hasRecordedScore && !hasConfirmedRanking;
+    }
+
+    function sameGroupEditItem(a, b) {
+      return !!a && !!b && a.groupName === b.groupName && a.entryId === b.entryId;
+    }
+
+    function swapGroupEditEntries(sourceItem, targetItem) {
+      if (!state.bracketEditMode || !state.groupEditDraft || !groupEditingAllowed()) return;
+      if (sameGroupEditItem(sourceItem, targetItem)) {
+        state.groupSelectedItem = null;
+        renderResult();
+        return;
+      }
+      const sourceGroup = state.groupEditDraft[sourceItem.groupName] || [];
+      const targetGroup = state.groupEditDraft[targetItem.groupName] || [];
+      const sourceIndex = sourceGroup.findIndex(entry => entry.id === sourceItem.entryId);
+      const targetIndex = targetGroup.findIndex(entry => entry.id === targetItem.entryId);
+      if (sourceIndex < 0 || targetIndex < 0) return;
+      [sourceGroup[sourceIndex], targetGroup[targetIndex]] = [targetGroup[targetIndex], sourceGroup[sourceIndex]];
+      state.bracketEditDirty = true;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
+      renderResult();
+    }
+
     function groupsAreRanked() {
       const names = groupNames();
       return names.length > 0 && names.every(name => !!state.rankingLocks[name]);
@@ -522,6 +564,9 @@
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupEditDraft = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       if (!names.length) {
         state.knockout = null;
         state.knockoutProvisional = false;
@@ -560,39 +605,62 @@
     function beginBracketEdit() {
       if (!state.canEditTournament || !state.knockout) return;
       state.bracketEditDraft = JSON.parse(JSON.stringify(state.knockout));
+      state.groupEditDraft = JSON.parse(JSON.stringify(state.groups));
       state.bracketEditMode = true;
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       renderResult();
     }
 
     function cancelBracketEdit() {
       state.bracketEditMode = false;
       state.bracketEditDraft = null;
+      state.groupEditDraft = null;
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       renderResult();
     }
 
     function saveBracketEdit() {
       if (!state.bracketEditMode || !state.bracketEditDraft) return;
-      state.knockout = JSON.parse(JSON.stringify(state.bracketEditDraft));
-      state.bracketPlacement = Core.getFirstRoundSeedPlacement(state.knockout);
+      const nextPlacement = Core.getFirstRoundSeedPlacement(state.bracketEditDraft);
+      const groupsChanged = !!state.groupEditDraft
+        && JSON.stringify(state.groupEditDraft) !== JSON.stringify(state.groups);
       state.bracketEditMode = false;
-      state.bracketEditDraft = null;
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
+      state.bracketPlacement = nextPlacement;
+      if (groupsChanged) {
+        state.groups = JSON.parse(JSON.stringify(state.groupEditDraft));
+        state.groupMatches = Core.generateGroupMatches(state.groups);
+        state.rankingLocks = Object.fromEntries(groupNames().map(name => [name, null]));
+        state.knockoutProvisional = true;
+        state.bracketEditDraft = null;
+        state.groupEditDraft = null;
+        refreshBracketBlueprint();
+        showToast('分组与签位修改已保存，小组赛程和淘汰签位已重新生成', 'success');
+      } else {
+        state.knockout = JSON.parse(JSON.stringify(state.bracketEditDraft));
+        state.bracketEditDraft = null;
+        state.groupEditDraft = null;
+        showToast(
+          state.knockoutProvisional
+            ? '签位修改已保存，小组排名确认后会按新站位填入真实选手'
+            : '签位修改已保存，淘汰赛比分已按新签位重置',
+          'success'
+        );
+      }
       persistDraft();
       renderResult();
-      showToast(
-        state.knockoutProvisional
-          ? '签位修改已保存，小组排名确认后会按新站位填入真实选手'
-          : '签位修改已保存，淘汰赛比分已按新签位重置',
-        'success'
-      );
     }
 
     function swapBracketEditSlots(sourceSlot, targetSlot) {
@@ -615,7 +683,7 @@
 
     function allGroupEntries() {
       if (!state.groups) return state.entries.slice();
-      return groupNames().flatMap(name => state.groups[name] || []);
+      return groupNames().flatMap(name => activeGroups()[name] || []);
     }
 
     function teamById(id) {
@@ -665,6 +733,10 @@
     function renderGroupOverview(groupName, entries, groupIndex) {
       const matches = (state.groupMatches || {})[groupName] || [];
       const standings = Core.computeStandings(groupName, entries, matches);
+      const editable = state.bracketEditMode && groupEditingAllowed();
+      const displayRows = editable
+        ? entries.map((team, index) => ({ team, rank: index + 1 }))
+        : standings;
       const completion = matches.filter(match => Core.validateSingleScore(match.score).valid).length;
       const progress = matches.length ? Math.round((completion / matches.length) * 100) : 0;
       const qualifiers = Math.min(state.config.qualifiersPerGroup, standings.length);
@@ -680,13 +752,20 @@
             <span class="qualify-tag">前 ${qualifiers} 晋级</span>
           </header>
           <ol class="group-member-list">
-            ${standings.map((row, index) => `
-              <li class="${index < qualifiers ? 'is-qualifying' : ''}">
+            ${displayRows.map((row, index) => {
+              const item = { groupName, entryId: row.team.id };
+              const selected = sameGroupEditItem(state.groupSelectedItem, item);
+              return `
+              <li
+                class="${index < qualifiers ? 'is-qualifying' : ''} ${editable ? 'is-group-swappable' : ''} ${selected ? 'is-selected' : ''}"
+                ${editable ? `draggable="true" role="button" tabindex="0" aria-pressed="${selected}" data-edit-group="${groupName}" data-edit-entry-id="${row.team.id}" aria-label="拖动 ${escapeHtml(shortTeamName(row.team))} 更换分组"` : ''}
+              >
                 <span class="member-seed">${escapeHtml(groupName)}${index + 1}</span>
                 <span class="member-name">${escapeHtml(shortTeamName(row.team))}</span>
                 <span class="member-level">${teamLevel(row.team)}</span>
               </li>
-            `).join('')}
+            `;
+            }).join('')}
           </ol>
           <footer class="group-ticket-foot">
             <span>${lock ? '排名已确认' : `${completion} / ${matches.length} 场完成`}</span>
@@ -984,8 +1063,11 @@
       const statusMark = state.bracketEditMode
         ? '编辑'
         : (state.knockoutProvisional ? '预排' : '就绪');
+      const editInstruction = groupEditingAllowed()
+        ? '拖动小组参赛项可交换分组，也可拖动或点选首轮签位调整对阵。点击“保存修改”后统一生效；分组变更会重新生成小组赛程。'
+        : '已有小组比分或已确认排名，分组名单已锁定；仍可拖动或点选首轮签位调整淘汰赛对阵。';
       const statusText = state.bracketEditMode
-        ? '拖动首轮选手到另一个签位，或依次点选两个签位交换。点击“保存修改”后才会生效，并清空已录入的淘汰赛比分。'
+        ? editInstruction
         : (state.knockoutProvisional
           ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组。现在可以直接调整首轮站位，排名确认后会按已保存站位填入真实选手。`
           : (state.canEditTournament
@@ -1007,7 +1089,7 @@
                 type="button"
                 ${canEditBracket ? '' : 'disabled'}
                 ${editUnavailableReason ? `title="${escapeHtml(editUnavailableReason)}"` : ''}
-              >编辑签位</button>
+              >编辑分组与签位</button>
             </div>
           `}
         </div>
@@ -1068,7 +1150,7 @@
                 <span class="stage-badge">${state.config.entryCount} ${formatUnit(state.config.format)}</span>
               </div>
               <div class="group-overview-list">
-                ${names.map((name, index) => renderGroupOverview(name, state.groups[name] || [], index)).join('')}
+                ${names.map((name, index) => renderGroupOverview(name, activeGroups()[name] || [], index)).join('')}
               </div>
             </section>
 
@@ -1085,18 +1167,27 @@
             </section>
           </div>
 
-          <div class="sheet-operations">
-            <div class="operations-head">
-              <div>
-                <span class="sheet-kicker">Score Desk</span>
-                <h3>比分与排名</h3>
+          ${state.bracketEditMode ? `
+            <div class="score-edit-notice">
+              <strong>分组与签位编辑中</strong>
+              <span>${groupEditingAllowed()
+                ? '可拖动小组参赛项交换分组，也可调整首轮签位。保存后才生效。'
+                : '已有小组比分或已确认排名，仅可调整淘汰赛签位。重新分组请先重新生成比赛。'}</span>
+            </div>
+          ` : `
+            <div class="sheet-operations">
+              <div class="operations-head">
+                <div>
+                  <span class="sheet-kicker">Score Desk</span>
+                  <h3>比分与排名</h3>
+                </div>
+                <p>签位已自动预排；完成并确认小组排名后，真实选手会自动填入对应签位。</p>
               </div>
-              <p>签位已自动预排；完成并确认小组排名后，真实选手会自动填入对应签位。</p>
+              <div class="group-detail-grid">
+                ${names.map(renderGroupDetail).join('')}
+              </div>
             </div>
-            <div class="group-detail-grid">
-              ${names.map(renderGroupDetail).join('')}
-            </div>
-          </div>
+          `}
         </div>
       `;
       elements.saveBtn.disabled = state.bracketEditMode;
@@ -1205,6 +1296,9 @@
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupEditDraft = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       state.latestRemoteUpdatedAt = normalized.updatedAt || null;
       state.rosterDrafts[state.config.format] = JSON.parse(JSON.stringify(entries));
       state.openGroups = new Set([groupNames()[0] || 'A']);
@@ -1677,11 +1771,27 @@
         saveBracketEdit();
         return;
       }
+      const groupItem = event.target.closest('.group-member-list li.is-group-swappable');
+      if (state.bracketEditMode && groupItem) {
+        const nextItem = {
+          groupName: groupItem.dataset.editGroup,
+          entryId: groupItem.dataset.editEntryId,
+        };
+        if (!state.groupSelectedItem) {
+          state.groupSelectedItem = nextItem;
+          state.bracketSelectedSlot = null;
+          renderResult();
+        } else {
+          swapGroupEditEntries(state.groupSelectedItem, nextItem);
+        }
+        return;
+      }
       const slot = event.target.closest('.bracket-side.is-swappable');
       if (state.bracketEditMode && slot) {
         const nextSlot = { matchId: slot.dataset.slotMatchId, side: slot.dataset.slotSide };
         if (!state.bracketSelectedSlot) {
           state.bracketSelectedSlot = nextSlot;
+          state.groupSelectedItem = null;
           renderResult();
         } else {
           swapBracketEditSlots(state.bracketSelectedSlot, nextSlot);
@@ -1699,12 +1809,29 @@
 
     elements.resultPanel.addEventListener('keydown', event => {
       if (!state.bracketEditMode || !['Enter', ' '].includes(event.key)) return;
+      const groupItem = event.target.closest('.group-member-list li.is-group-swappable');
+      if (groupItem) {
+        event.preventDefault();
+        const nextItem = {
+          groupName: groupItem.dataset.editGroup,
+          entryId: groupItem.dataset.editEntryId,
+        };
+        if (!state.groupSelectedItem) {
+          state.groupSelectedItem = nextItem;
+          state.bracketSelectedSlot = null;
+          renderResult();
+        } else {
+          swapGroupEditEntries(state.groupSelectedItem, nextItem);
+        }
+        return;
+      }
       const slot = event.target.closest('.bracket-side.is-swappable');
       if (!slot) return;
       event.preventDefault();
       const nextSlot = { matchId: slot.dataset.slotMatchId, side: slot.dataset.slotSide };
       if (!state.bracketSelectedSlot) {
         state.bracketSelectedSlot = nextSlot;
+        state.groupSelectedItem = null;
         renderResult();
       } else {
         swapBracketEditSlots(state.bracketSelectedSlot, nextSlot);
@@ -1713,6 +1840,19 @@
 
     elements.resultPanel.addEventListener('dragstart', event => {
       if (!state.bracketEditMode) return;
+      const groupItem = event.target.closest('.group-member-list li.is-group-swappable');
+      if (groupItem) {
+        state.groupDragItem = {
+          groupName: groupItem.dataset.editGroup,
+          entryId: groupItem.dataset.editEntryId,
+        };
+        groupItem.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', JSON.stringify(state.groupDragItem));
+        }
+        return;
+      }
       const slot = event.target.closest('.bracket-side.is-swappable');
       if (!slot) return;
       state.bracketDragSlot = {
@@ -1727,7 +1867,19 @@
     });
 
     elements.resultPanel.addEventListener('dragover', event => {
-      if (!state.bracketEditMode || !state.bracketDragSlot) return;
+      if (!state.bracketEditMode) return;
+      if (state.groupDragItem) {
+        const groupItem = event.target.closest('.group-member-list li.is-group-swappable');
+        if (!groupItem) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        elements.resultPanel.querySelectorAll('.group-member-list li.is-drop-target').forEach(item => {
+          if (item !== groupItem) item.classList.remove('is-drop-target');
+        });
+        groupItem.classList.add('is-drop-target');
+        return;
+      }
+      if (!state.bracketDragSlot) return;
       const slot = event.target.closest('.bracket-side.is-swappable');
       if (!slot) return;
       event.preventDefault();
@@ -1739,12 +1891,23 @@
     });
 
     elements.resultPanel.addEventListener('dragleave', event => {
+      const groupItem = event.target.closest('.group-member-list li.is-drop-target');
+      if (groupItem && !groupItem.contains(event.relatedTarget)) groupItem.classList.remove('is-drop-target');
       const slot = event.target.closest('.bracket-side.is-drop-target');
       if (slot && !slot.contains(event.relatedTarget)) slot.classList.remove('is-drop-target');
     });
 
     elements.resultPanel.addEventListener('drop', event => {
       if (!state.bracketEditMode) return;
+      const groupItem = event.target.closest('.group-member-list li.is-group-swappable');
+      if (groupItem && state.groupDragItem) {
+        event.preventDefault();
+        swapGroupEditEntries(state.groupDragItem, {
+          groupName: groupItem.dataset.editGroup,
+          entryId: groupItem.dataset.editEntryId,
+        });
+        return;
+      }
       const slot = event.target.closest('.bracket-side.is-swappable');
       if (!slot) return;
       event.preventDefault();
@@ -1754,9 +1917,10 @@
     });
 
     elements.resultPanel.addEventListener('dragend', () => {
-      elements.resultPanel.querySelectorAll('.bracket-side.is-dragging, .bracket-side.is-drop-target')
+      elements.resultPanel.querySelectorAll('.bracket-side.is-dragging, .bracket-side.is-drop-target, .group-member-list li.is-dragging, .group-member-list li.is-drop-target')
         .forEach(element => element.classList.remove('is-dragging', 'is-drop-target'));
       state.bracketDragSlot = null;
+      state.groupDragItem = null;
     });
 
     elements.resultPanel.addEventListener('toggle', event => {
@@ -1790,6 +1954,9 @@
       state.bracketEditDirty = false;
       state.bracketDragSlot = null;
       state.bracketSelectedSlot = null;
+      state.groupEditDraft = null;
+      state.groupDragItem = null;
+      state.groupSelectedItem = null;
       elements.name.value = '';
       renderEntryInputs(state.entries);
       refreshEditControls();

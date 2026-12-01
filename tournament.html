@@ -1225,6 +1225,50 @@
             background: var(--group-surface);
         }
 
+        .group-member-list li.is-group-swappable {
+            position: relative;
+            cursor: grab;
+            border: 1px dashed rgba(210, 148, 35, .34);
+            background: rgba(255, 247, 221, .64);
+            padding-left: 16px;
+            transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, opacity .16s ease;
+            touch-action: manipulation;
+        }
+
+        .group-member-list li.is-group-swappable::before {
+            position: absolute;
+            left: 4px;
+            color: #b48622;
+            content: "⋮⋮";
+            font-size: 11px;
+            letter-spacing: -2px;
+        }
+
+        .group-member-list li.is-group-swappable:hover,
+        .group-member-list li.is-group-swappable:focus-visible {
+            border-color: rgba(210, 148, 35, .72);
+            outline: none;
+            background: #fff8df;
+            box-shadow: 0 0 0 2px rgba(210, 148, 35, .12);
+        }
+
+        .group-member-list li.is-group-swappable.is-selected {
+            border-color: var(--blue);
+            background: var(--blue-soft);
+            box-shadow: 0 0 0 2px rgba(64, 126, 232, .14);
+        }
+
+        .group-member-list li.is-group-swappable.is-drop-target {
+            border-color: var(--green);
+            background: var(--green-soft);
+            box-shadow: 0 0 0 3px rgba(35, 107, 92, .16);
+        }
+
+        .group-member-list li.is-group-swappable.is-dragging {
+            cursor: grabbing;
+            opacity: .42;
+        }
+
         .member-seed {
             color: var(--group-accent);
             font-family: var(--font-numeric);
@@ -1796,6 +1840,25 @@
             padding: 23px 24px 26px;
             border-top: 1px solid rgba(201, 211, 207, .76);
             background: rgba(255, 255, 255, .45);
+        }
+
+        .score-edit-notice {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 24px 24px;
+            padding: 12px 14px;
+            border: 1px solid rgba(210, 148, 35, .24);
+            border-radius: 11px;
+            color: var(--ink-soft);
+            background: rgba(255, 247, 221, .82);
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .score-edit-notice strong {
+            flex: 0 0 auto;
+            color: #8a6418;
         }
 
         .operations-head {
@@ -2624,10 +2687,10 @@
         纯前端运行 · Cloudflare KV 云同步 · 分享链接内自带压缩快照
     </footer>
 
-    <script src="js/lz-string.min.js?v=20261201-4"></script>
-    <script src="js/share.js?v=20261201-4"></script>
-    <script src="js/tournament-core.js?v=20261201-4"></script>
+    <script src="js/lz-string.min.js?v=20261201-5"></script>
+    <script src="js/share.js?v=20261201-5"></script>
+    <script src="js/tournament-core.js?v=20261201-5"></script>
     <script src="js/html2canvas.min.js"></script>
-    <script src="js/tournament-page.js?v=20261201-4"></script>
+    <script src="js/tournament-page.js?v=20261201-5"></script>
 </body>
 </html>

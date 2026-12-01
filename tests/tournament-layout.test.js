@@ -62,10 +62,15 @@ test('keeps bracket dragging behind an explicit edit and save flow', () => {
   assert.match(pageScript, /function beginBracketEdit/);
   assert.match(pageScript, /function saveBracketEdit/);
   assert.match(pageScript, /swapBracketEditSlots/);
+  assert.match(pageScript, /swapGroupEditEntries/);
+  assert.match(pageScript, /groupEditDraft/);
+  assert.match(pageScript, /hasRecordedScore/);
+  assert.match(pageScript, /hasConfirmedRanking/);
   assert.match(pageScript, /bracket-save-edit-btn/);
   assert.match(pageScript, /editUnavailableReason/);
   assert.match(pageScript, /只有比赛创建者可以编辑签位/);
   assert.match(pageScript, /draggable="true"/);
   assert.match(html, /\.bracket-side\.is-swappable/);
   assert.match(html, /\.bracket-side\.is-drop-target/);
+  assert.match(html, /\.group-member-list li\.is-group-swappable/);
 });
