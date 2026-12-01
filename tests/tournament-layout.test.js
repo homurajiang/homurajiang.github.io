@@ -48,7 +48,7 @@ test('keeps score and standings controls responsive inside the sheet', () => {
 });
 
 test('loads tournament behavior from a dedicated page module', () => {
-  assert.match(html, /<script src="js\/tournament-core\.js"><\/script>\s*<script src="js\/html2canvas\.min\.js"><\/script>\s*<script src="js\/tournament-page\.js"><\/script>/s);
+  assert.match(html, /<script src="js\/tournament-core\.js\?v=[^"]+"><\/script>\s*<script src="js\/html2canvas\.min\.js"><\/script>\s*<script src="js\/tournament-page\.js\?v=[^"]+"><\/script>/s);
   assert.match(pageScript, /generateBalancedGroups/);
   assert.match(pageScript, /createProvisionalRankingLocks/);
   assert.match(pageScript, /createKnockout/);
