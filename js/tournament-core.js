@@ -810,6 +810,41 @@
     return recalculateKnockout(next);
   }
 
+  function getFirstRoundSeedPlacement(knockout) {
+    if (!knockout || !knockout.rounds) return null;
+    const firstRoundKey = knockoutRoundKeys(knockout)[0];
+    const matches = knockout.rounds[firstRoundKey] || [];
+    return matches.flatMap(match => [match.source1 || null, match.source2 || null]);
+  }
+
+  function applyFirstRoundSeedPlacement(knockout, placement, rankingLocks) {
+    if (!knockout || !Array.isArray(placement)) return knockout;
+    const next = cloneKnockout(knockout);
+    const firstRoundKey = knockoutRoundKeys(next)[0];
+    const matches = next.rounds[firstRoundKey] || [];
+    if (placement.length !== matches.length * 2) return next;
+
+    const teamBySeed = new Map();
+    Object.values(rankingLocks || {}).forEach(lock => {
+      (lock && lock.seeds ? lock.seeds : []).forEach(seed => {
+        teamBySeed.set(seed.seed, seed.teamId);
+      });
+    });
+
+    matches.forEach((match, index) => {
+      const seed1 = placement[index * 2] || null;
+      const seed2 = placement[index * 2 + 1] || null;
+      match.source1 = seed1;
+      match.source2 = seed2;
+      match.team1Id = seed1 ? (teamBySeed.get(seed1) || null) : null;
+      match.team2Id = seed2 ? (teamBySeed.get(seed2) || null) : null;
+      match.isBye = !match.team1Id !== !match.team2Id;
+    });
+
+    allKnockoutMatches(next).forEach(resetMatchResult);
+    return recalculateKnockout(next);
+  }
+
   function getKnockoutRounds(knockout) {
     if (!knockout) return [];
     return knockoutRoundKeys(knockout).map((key, index) => {
@@ -843,6 +878,8 @@
     validateBestOfThree,
     updateKnockoutMatch,
     swapKnockoutTeamSlots,
+    getFirstRoundSeedPlacement,
+    applyFirstRoundSeedPlacement,
     roundLabelForMatches,
   };
 });

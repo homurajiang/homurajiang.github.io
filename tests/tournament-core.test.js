@@ -306,6 +306,32 @@ test('swaps first-round slots and clears stale knockout results', () => {
   assert.strictEqual(knockout.rounds.semifinals[0].team2Id, null);
 });
 
+test('reapplies saved seed placement after real group rankings are locked', () => {
+  const provisionalLocks = TournamentCore.createProvisionalRankingLocks(['A', 'B', 'C', 'D'], 2, {});
+  let provisional = TournamentCore.createKnockout(provisionalLocks, 'x');
+  provisional = TournamentCore.swapKnockoutTeamSlots(
+    provisional,
+    { matchId: 'QF1', side: 'team1' },
+    { matchId: 'QF2', side: 'team1' }
+  );
+  const placement = TournamentCore.getFirstRoundSeedPlacement(provisional);
+  assert.deepStrictEqual(placement.slice(0, 4), ['B1', 'B2', 'A1', 'A2']);
+
+  const realLocks = locksForGroups(['A', 'B', 'C', 'D'], 2);
+  const realBracket = TournamentCore.applyFirstRoundSeedPlacement(
+    TournamentCore.createKnockout(realLocks, 'x'),
+    placement,
+    realLocks
+  );
+  assert.deepStrictEqual(realBracket.rounds.quarterfinals.slice(0, 2).map(match => [
+    match.team1Id,
+    match.team2Id,
+  ]), [
+    ['b1', 'b2'],
+    ['a1', 'a2'],
+  ]);
+});
+
 test('supports a larger sixteen-player knockout and automatic byes', () => {
   const sixteen = TournamentCore.createKnockout(locksForGroups(['A', 'B', 'C', 'D'], 4), 'x');
   assert.strictEqual(sixteen.bracketSize, 16);

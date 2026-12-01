@@ -63,6 +63,7 @@
       rankingLocks: {},
       knockout: null,
       knockoutProvisional: false,
+      bracketPlacement: null,
       bracketEditMode: false,
       bracketEditDraft: null,
       bracketEditDirty: false,
@@ -406,6 +407,7 @@
       state.rankingLocks = {};
       state.knockout = null;
       state.knockoutProvisional = false;
+      state.bracketPlacement = null;
       state.bracketEditMode = false;
       state.bracketEditDraft = null;
       state.bracketEditDirty = false;
@@ -523,6 +525,7 @@
       if (!names.length) {
         state.knockout = null;
         state.knockoutProvisional = false;
+        state.bracketPlacement = null;
         return;
       }
       const locks = Core.createProvisionalRankingLocks(
@@ -530,7 +533,13 @@
         state.config.qualifiersPerGroup,
         state.rankingLocks
       );
-      state.knockout = Core.createKnockout(locks, state.generatedAt || undefined);
+      let knockout = Core.createKnockout(locks, state.generatedAt || undefined);
+      if (Array.isArray(state.bracketPlacement) && state.bracketPlacement.length) {
+        const placed = Core.applyFirstRoundSeedPlacement(knockout, state.bracketPlacement, locks);
+        if (Core.getFirstRoundSeedPlacement(placed)) knockout = placed;
+      }
+      state.bracketPlacement = Core.getFirstRoundSeedPlacement(knockout);
+      state.knockout = knockout;
       state.knockoutProvisional = !groupsAreRanked();
       state.knockout.provisional = state.knockoutProvisional;
     }
@@ -549,7 +558,7 @@
     }
 
     function beginBracketEdit() {
-      if (!state.canEditTournament || !state.knockout || state.knockoutProvisional) return;
+      if (!state.canEditTournament || !state.knockout) return;
       state.bracketEditDraft = JSON.parse(JSON.stringify(state.knockout));
       state.bracketEditMode = true;
       state.bracketEditDirty = false;
@@ -570,6 +579,7 @@
     function saveBracketEdit() {
       if (!state.bracketEditMode || !state.bracketEditDraft) return;
       state.knockout = JSON.parse(JSON.stringify(state.bracketEditDraft));
+      state.bracketPlacement = Core.getFirstRoundSeedPlacement(state.knockout);
       state.bracketEditMode = false;
       state.bracketEditDraft = null;
       state.bracketEditDirty = false;
@@ -577,7 +587,12 @@
       state.bracketSelectedSlot = null;
       persistDraft();
       renderResult();
-      showToast('签位修改已保存，淘汰赛比分已按新签位重置', 'success');
+      showToast(
+        state.knockoutProvisional
+          ? '签位修改已保存，小组排名确认后会按新站位填入真实选手'
+          : '签位修改已保存，淘汰赛比分已按新签位重置',
+        'success'
+      );
     }
 
     function swapBracketEditSlots(sourceSlot, targetSlot) {
@@ -764,7 +779,7 @@
           </summary>
           <div class="group-detail-body">
             <div class="schedule-list">
-              ${matches.map(match => renderScheduleMatch(match, !!lock)).join('')}
+              ${matches.map(match => renderScheduleMatch(match, !!lock || state.bracketEditMode)).join('')}
             </div>
             ${renderStandings(groupName, entries, matches)}
             <div class="group-detail-actions">
@@ -839,9 +854,8 @@
       const isWinner = match.winnerId && match.winnerId === teamId;
       const canSwap = state.bracketEditMode
         && state.canEditTournament
-        && !state.knockoutProvisional
         && isFirstRound
-        && !!team;
+        && !!teamId;
       const slot = { matchId: match.id, side };
       const isSelected = sameBracketSlot(state.bracketSelectedSlot, slot);
       const teamName = team ? shortTeamName(team) : placeholder || '待定';
@@ -960,10 +974,10 @@
       const firstRoundMatches = rounds.length ? rounds[0].matches.length : 1;
       const bracketHeight = Math.max(430, firstRoundMatches * 138);
       const lockedCount = groupNames().filter(name => state.rankingLocks[name]).length;
-      const canEditBracket = state.canEditTournament && !state.knockoutProvisional;
-      const editUnavailableReason = state.knockoutProvisional
-        ? '请先完成并确认所有小组排名'
-        : (!state.canEditTournament ? '只有比赛创建者可以编辑签位' : '');
+      const canEditBracket = state.canEditTournament;
+      const editUnavailableReason = !state.canEditTournament
+        ? '只有比赛创建者可以编辑签位'
+        : '';
       const statusClass = state.bracketEditMode
         ? 'is-editing'
         : (state.knockoutProvisional ? 'is-provisional' : 'is-ready');
@@ -973,7 +987,7 @@
       const statusText = state.bracketEditMode
         ? '拖动首轮选手到另一个签位，或依次点选两个签位交换。点击“保存修改”后才会生效，并清空已录入的淘汰赛比分。'
         : (state.knockoutProvisional
-          ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组。完成并确认全部小组排名后，可填入真实选手并手动编辑签位。`
+          ? `签位图已按赛制自动排好；已确认 ${lockedCount} / ${groupNames().length} 组。现在可以直接调整首轮站位，排名确认后会按已保存站位填入真实选手。`
           : (state.canEditTournament
             ? '所有小组排名已确认，淘汰赛比分现在可以录入，也可以手动调整首轮签位。'
             : '所有小组排名已确认。当前为只读访问，只有比赛创建者可以手动编辑签位。'));
@@ -1139,6 +1153,7 @@
         rankingLocks: state.rankingLocks,
         knockout: state.knockout,
         knockoutProvisional: state.knockoutProvisional,
+        bracketPlacement: state.bracketPlacement,
         rulesVersion: Core.RULES_VERSION,
       };
     }
@@ -1182,6 +1197,9 @@
       state.rankingLocks = normalized.rankingLocks || {};
       state.knockout = normalized.knockout || null;
       state.knockoutProvisional = false;
+      state.bracketPlacement = Array.isArray(normalized.bracketPlacement)
+        ? normalized.bracketPlacement.slice()
+        : Core.getFirstRoundSeedPlacement(state.knockout);
       state.bracketEditMode = false;
       state.bracketEditDraft = null;
       state.bracketEditDirty = false;
@@ -1235,6 +1253,7 @@
         state.groupMatches = Core.generateGroupMatches(result.groups);
         state.rankingLocks = Object.fromEntries(groupNames().map(name => [name, null]));
         state.generatedAt = new Date().toISOString();
+        state.bracketPlacement = null;
         refreshBracketBlueprint();
         state.openGroups = new Set([groupNames()[0] || 'A']);
         showToast('分组、小组赛程和淘汰赛签位已自动生成', 'success');
@@ -1765,6 +1784,7 @@
       state.rankingLocks = {};
       state.knockout = null;
       state.knockoutProvisional = false;
+      state.bracketPlacement = null;
       state.bracketEditMode = false;
       state.bracketEditDraft = null;
       state.bracketEditDirty = false;
